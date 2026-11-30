@@ -123,7 +123,7 @@ impl RuntimeCore {
         drag_cancelled: &mut bool,
         #[cfg(debug_assertions)] ran_other: &mut bool,
     ) {
-        for Queued { action, at, input } in queue {
+        for Queued { action, at, input, press } in queue {
             if *drag_cancelled {
                 match &action {
                     Action::Drag(_, d, _) | Action::DragRepeat(_, d, _) if d.phase != Phase::Down => continue,
@@ -197,6 +197,7 @@ impl RuntimeCore {
                 }
             }
             let _input = crate::input::time::scope(at);
+            let _press = crate::input::activation::scope(press);
             if matches!(action, Action::Key { .. } | Action::Physical(..)) && let Some(request) = tx.select.take() {
                 let from_change = std::mem::take(&mut tx.select_from_change);
                 self.apply_select_request(app, request, from_change);

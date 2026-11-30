@@ -164,6 +164,7 @@ impl RuntimeCore {
 
     /// Capture a secondary gesture without activating primary actions or text selection.
     pub fn secondary_down(&mut self, x: f32, y: f32) {
+        let _press = self.press_activation_down();
         self.secondary_down_for(x, y, SecondaryPlatform::CURRENT);
     }
 
@@ -329,6 +330,7 @@ impl RuntimeCore {
     }
 
     pub(crate) fn secondary_up(&mut self, app: &dyn ViewDriver, x: f32, y: f32) {
+        let _press = self.press_activation_held();
         let (x, y) = self.locked_point(x, y);
         self.pointer.note_button_up(crate::PointerButton::Secondary);
         let mut drag_left = false;
