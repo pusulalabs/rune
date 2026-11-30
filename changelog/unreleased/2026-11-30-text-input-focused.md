@@ -1,0 +1,1 @@
+- Added `Tx::text_input_focused()`: whether the focused element is a text field or editor, read-only or not, so the window's `on_key` and `App::on_modifiers` can leave single-letter shortcuts and lone-modifier taps to a field the user types in without tracking every field's focus themselves.

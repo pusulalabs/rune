@@ -752,6 +752,7 @@ impl RuntimeCore {
         if matches!(ev.key, crate::Key::Media(_)) && !self.kbd.media_keys { return false; }
         if self.eat_ime_key_up(app) { return false; }
         tx.focused = self.focused_key();
+        tx.text_input_focused = self.focused_input().is_some();
         let pressed = self.kbd.key_releases.route().and_then(|p| self.live_index(&p));
         let focused = self.kbd.focus.path().and_then(|p| self.live_index(p));
         let secure = [pressed, focused].into_iter().flatten()
