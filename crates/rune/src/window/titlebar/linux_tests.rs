@@ -35,6 +35,21 @@ fn the_frame_can_be_forced_either_way() {
     assert_eq!(forced(Some("yes")), None);
 }
 
+/// The app that draws the whole frame gets Rune's under every compositor and on X11; without it,
+/// only a Wayland compositor that draws none gives one. The environment overrides both ways.
+#[test]
+fn the_app_or_a_compositor_without_decorations_gives_rune_the_frame() {
+    // X11 and a compositor that decorates (KDE, Sway, Hyprland, niri) keep theirs...
+    assert!(!decide(None, false, false));
+    // ...unless the app draws the whole frame.
+    assert!(decide(None, true, false));
+    // GNOME's Wayland draws none.
+    assert!(decide(None, false, true));
+    assert!(decide(None, true, true));
+    assert!(!decide(Some(false), true, true), "RUNE_LINUX_FRAME=0 keeps the native frame");
+    assert!(decide(Some(true), false, false), "RUNE_LINUX_FRAME=1 draws Rune's anywhere");
+}
+
 #[test]
 fn the_desktops_layout_is_kept_and_a_new_one_is_reported() {
     assert_eq!(desktop_layout(), ButtonLayout::default(), "three at the right until the desktop says");
