@@ -77,6 +77,8 @@ pub use controls::number_field::NumberFieldState;
 pub use controls::radio::RadioGroup;
 pub use controls::radio::RadioItem;
 pub use controls::radio::RadioSurface;
+pub use controls::range_slider::RangeHandle;
+pub use controls::range_slider::RangeSlider;
 pub use controls::scrub::Scrub;
 pub use controls::scrub::ScrubState;
 pub use controls::segmented::SegmentedControl;
