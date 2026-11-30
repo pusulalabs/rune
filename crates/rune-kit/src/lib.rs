@@ -95,6 +95,8 @@ pub use controls::number_field::ScrubPhase;
 pub use controls::radio::RadioGroup;
 pub use controls::radio::RadioItem;
 pub use controls::radio::RadioSurface;
+pub use controls::scrub::Scrub;
+pub use controls::scrub::ScrubState;
 pub use controls::segmented::SegmentedControl;
 pub use controls::shortcut_recorder::ShortcutRecorder;
 pub use controls::shortcut_recorder::ShortcutRecorderState;
