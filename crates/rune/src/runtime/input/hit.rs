@@ -535,8 +535,9 @@ impl RuntimeCore {
     }
 
     /// The element under (x, y) that chooses the pointer's cursor: the topmost live, allowed hit
-    /// target painted above any primary target that sets a cursor (itself or on an ancestor not
-    /// also enclosing the primary target), else the topmost primary target.
+    /// target painted above any primary target that sets a cursor or shows the disabled one
+    /// (itself or on an ancestor not also enclosing the primary target), else the topmost
+    /// primary target.
     pub(in crate::runtime) fn cursor_target(&self, x: f32, y: f32) -> Option<usize> {
         if self.modal_blocking_point(x, y).is_some() { return None; }
         let primary = self.top_target(x, y);
@@ -549,9 +550,10 @@ impl RuntimeCore {
             if std::iter::successors(Some(i), |&k| self.tree.nodes[k].parent)
                 .take_while(|&k| !shared_ancestor(k))
                 .any(|k| {
-                    self.tree.nodes[k].handlers.cursor.is_some()
+                    (self.tree.nodes[k].handlers.cursor.is_some()
                         && !(self.tree.nodes[k].text.as_ref().is_some_and(|t| t.flags.has(crate::el::TextFlags::SELECTABLE_CURSOR))
-                            && !self.is_selectable(k))
+                            && !self.is_selectable(k)))
+                        || self.shows_disabled_cursor(k)
                 })
             {
                 return Some(i);
@@ -654,7 +656,8 @@ impl RuntimeCore {
             || n.vis.cold.get().is_some_and(|c| c.image_menu.is_some())
             || self.is_selectable(i)
             || self.is_line_widget_child(i)
-            || (n.text.as_ref().is_some_and(|t| !t.cold.links.is_empty()) && !self.is_text_hidden(i)))
+            || (n.text.as_ref().is_some_and(|t| !t.cold.links.is_empty()) && !self.is_text_hidden(i))
+            || super::disabled_cursor::takes_disabled_hit(n))
             && !self.subtree_exiting(i)
             && self.allowed(i) && effective_opacity > 0.001 && visible
         {

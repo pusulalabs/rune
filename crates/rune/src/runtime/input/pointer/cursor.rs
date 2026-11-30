@@ -268,8 +268,9 @@ impl RuntimeCore {
             {
                 return c;
             }
+            if self.shows_disabled_cursor(i) { return crate::el::Cursor::NotAllowed; }
             if let Some(pc) = self.commit.defaults.press_cursor {
-                if self.tree.nodes[i].a11y.disabled || self.disabled_textbox(i) {
+                if (self.tree.nodes[i].a11y.disabled || self.disabled_textbox(i)) && !self.tree.nodes[i].focus.no_disabled_cursor {
                     return crate::el::Cursor::Default;
                 }
                 if self.tree.nodes[i].handlers.on_press.is_some()
@@ -285,7 +286,7 @@ impl RuntimeCore {
 
     /// Whether node `i` is a disabled text input (itself or via a disabled ancestor), or a
     /// `role("textbox")` wrapper whose descendant text inputs are all disabled.
-    fn disabled_textbox(&self, i: usize) -> bool {
+    pub(in crate::runtime::input) fn disabled_textbox(&self, i: usize) -> bool {
         if self.node_disabled(i) { return true; }
         let n = &self.tree.nodes[i];
         if n.input.is_some() || n.role != "textbox" { return false; }
