@@ -292,6 +292,7 @@ pub use image::ImageId;
 pub use image::ImageLimits;
 pub use image::PixelsWrap;
 pub use image::RgbaError;
+pub use input::activation::PressActivation;
 pub use input::canvas_input::GesturePhase;
 pub use input::canvas_input::MagnifyEvent;
 pub use input::canvas_input::PointerButton;

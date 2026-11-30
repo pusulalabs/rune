@@ -31,6 +31,7 @@ impl RuntimeCore {
     }
 
     pub(crate) fn pointer_down(&mut self, app: &mut dyn AppDriver, x: f32, y: f32) {
+        let _press = self.press_activation_down();
         let _ = self.press_down(app, x, y, false);
     }
 
@@ -226,6 +227,7 @@ impl RuntimeCore {
     }
 
     pub(crate) fn pointer_up(&mut self, app: &dyn ViewDriver, x: f32, y: f32) {
+        let _press = self.press_activation_held();
         if !self.pointer.is_touch_input() {
             self.sync_primary_pointer(cx::PrimaryPointer::Hover);
         }

@@ -27,6 +27,9 @@ impl Host {
             }
             if focused {
                 self.app.window_focus(true);
+            } else {
+                // A press before its first focus report reaches it in the background.
+                self.app.rt_mut().press_activation_focus(false);
             }
         }
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
