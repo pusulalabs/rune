@@ -373,7 +373,9 @@ impl RuntimeCore {
         }
         if let Some(v) = more.and_then(|m| m.value.as_deref()) { node.set_value(v); }
         if let Some(r) = more.and_then(|m| m.range) {
-            node.set_numeric_value(r.value);
+            // A NaN value is a range control with no single value (a slider over items that
+            // differ): it reports its bounds and value text, and no number.
+            if !r.value.is_nan() { node.set_numeric_value(r.value); }
             node.set_min_numeric_value(r.min);
             node.set_max_numeric_value(r.max);
             if let Some(step) = r.step { node.set_numeric_value_step(step); }
