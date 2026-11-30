@@ -124,7 +124,7 @@ impl RuntimeCore {
         #[cfg(debug_assertions)] ran_other: &mut bool,
     ) {
         let mut iter = queue.into_iter();
-        while let Some(Queued { action, at, input }) = iter.next() {
+        while let Some(Queued { action, at, input, press }) = iter.next() {
             if *drag_cancelled {
                 match &action {
                     Action::Drag(_, d, _) | Action::DragRepeat(_, d, _) if d.phase != Phase::Down => continue,
@@ -201,6 +201,7 @@ impl RuntimeCore {
                 }
             }
             let _input = crate::input::time::scope(at);
+            let _press = crate::input::activation::scope(press);
             if matches!(action, Action::Key { .. } | Action::Physical(..)) && let Some(request) = tx.take_cold(|cold| &mut cold.select) {
                 let from_change = tx.take_cold(|cold| &mut cold.select_from_change);
                 self.apply_select_request(app, request, from_change);
