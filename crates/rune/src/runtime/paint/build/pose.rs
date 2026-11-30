@@ -372,6 +372,14 @@ impl crate::runtime::tracks::MotionState {
                 *ambient = Some(ambient.map_or(dt as f32, |a| a.min(dt as f32)));
                 let wake = clock + dt;
                 self.arm_loop_wake(wake, now + dt * time_scale as f64);
+            } else if let Some(left) = track.next_step(lnow) {
+                // A stepped rotation sleeps until its next jump, on the node's and window's clocks;
+                // a paused clock never reaches it.
+                if time_scale > 0.0 && node_k > 0.0 {
+                    let at = now + left / node_k;
+                    paint.note_cycle_other_deadline();
+                    self.arm_loop_wake(clock + (at - now) / time_scale as f64, at);
+                }
             } else if time_scale > 0.0 && node_k > 0.0 {
                 self.mark_loops_active(track.active(lnow));
             }

@@ -431,3 +431,27 @@ fn releasing_sequence_returns_to_neutral_rest_when_not_playing_and_leaves_defaul
     assert_eq!(track.pending_start(2.0), Some(2.2));
     assert_eq!(track.pose(3.0, false), Some(FLOURISH[1]));
 }
+#[test]
+fn stepped_rotation_jumps_on_its_steps_and_wakes_only_for_them() {
+    let tenth = core::f32::consts::TAU / 10.0;
+    let mut t = LoopTrack::new(LoopSpec { delay: 0.5, ..LoopSpec::rotation_steps(1.0, 10) }, 2.0);
+    assert_eq!(t.next_step(2.2), None, "a delayed start wakes on `pending_start`");
+    assert_eq!(t.pending_start(2.2), Some(2.5));
+    assert_eq!(t.sample(2.5, false), 0.0);
+    assert_eq!(t.sample(2.59, false), 0.0, "holds still between jumps");
+    assert!((t.next_step(2.59).unwrap() - 0.01).abs() < 1e-9);
+    assert_eq!(t.sample(2.6, false), tenth, "a frame woken at the jump draws it");
+    assert!((t.next_step(2.6).unwrap() - 0.1).abs() < 1e-9, "and sleeps a whole step after it");
+    assert!((t.sample(3.49, false) - 9.0 * tenth).abs() < 1e-5);
+    assert!(t.sample(3.5, false) % core::f32::consts::TAU < 1e-5, "ten jumps are a turn");
+    assert_eq!(t.sample(2.95, true), 0.0, "reduced motion holds the first pose");
+    assert_eq!(t.frame_interval(), None);
+    // Retiming keeps the presented phase: still mid-step, then on at the new rate.
+    t.retime(LoopSpec::rotation_steps(2.0, 10), 2.65);
+    assert_eq!(t.sample(2.65, false), tenth);
+    assert!((t.next_step(2.65).unwrap() - 0.1).abs() < 1e-9);
+    t.enabled(false, 3.0);
+    assert_eq!(t.next_step(10.0), None, "a cooled loop asks for nothing");
+    assert_eq!(LoopSpec::rotation_steps(1.0, 0), LoopSpec::rotation_steps(1.0, 1));
+    assert_eq!(LoopTrack::new(LoopSpec::rotation(1.0), 0.0).next_step(0.5), None);
+}

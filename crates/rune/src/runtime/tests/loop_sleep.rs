@@ -179,3 +179,44 @@ fn delayed_opacity_handoff_never_overprints_the_outgoing_label() {
         }
     }
 }
+
+#[test]
+fn stepped_rotations_sleep_between_jumps_and_turn_only_on_them() {
+    static ARROW: crate::Icon = crate::Icon { name: "arrow", view: 16.0, body: r#"<path d="M2 8h10l-3-3" stroke="currentColor" stroke-width="1.5" fill="none"/>"# };
+    fn view(s: &(rune_motion::LoopSpec, bool), cx: &mut Cx<(rune_motion::LoopSpec, bool)>) -> El {
+        cx.reduced_motion(s.1);
+        el().size(100.0, 100.0).child(crate::icon(&ARROW, 16.0).key("spin").looping(s.0))
+    }
+    let pixels = |rt: &Runtime<(rune_motion::LoopSpec, bool)>| bytemuck::cast_slice::<_, u8>(&rt.instances).to_vec();
+    let phase = |rt: &Runtime<(rune_motion::LoopSpec, bool)>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("spin")).unwrap().loop_phase.unwrap();
+    let stepped = rune_motion::LoopSpec::rotation_steps(1.0, 10);
+    let mut rt = Runtime::new((stepped, false), view, (100.0, 100.0), Env::new(true, 1.0));
+    assert!(!rt.frame(0.0), "a stepped rotation asks for no continuous frames");
+    assert!((rt.wake_deadline().unwrap() - 0.1).abs() < 1e-9, "it sleeps until its first jump");
+    let (commits, still) = (rt.stats.commits, pixels(&rt));
+    // A frame between jumps (input, another wake) draws the same pose and keeps the wake.
+    assert!(!rt.frame(0.04));
+    assert_eq!(pixels(&rt), still);
+    assert!((rt.wake_deadline().unwrap() - 0.1).abs() < 1e-9);
+    let mut poses = vec![still];
+    for jump in 1..=12 {
+        let due = rt.wake_deadline().unwrap();
+        assert!((due - 0.1 * f64::from(jump)).abs() < 1e-6, "jump {jump} is due at {due}");
+        assert!(!rt.frame(due - rt.clock));
+        assert!((phase(&rt) - (f64::from(jump) * 0.1).fract()).abs() < 1e-6);
+        poses.push(pixels(&rt));
+    }
+    assert_ne!(poses[1], poses[0], "each jump turns the icon");
+    assert_eq!(poses[10], poses[0], "ten jumps are a whole turn");
+    assert_eq!(poses[11], poses[1]);
+    assert_eq!(rt.stats.commits, commits, "the view isn't built again for a jump");
+
+    // A continuous rotation, for contrast, draws every frame.
+    let mut spinning = Runtime::new((rune_motion::LoopSpec::rotation(1.0), false), view, (100.0, 100.0), Env::new(true, 1.0));
+    assert!(spinning.frame(0.0));
+    // Reduced motion holds the first pose and never wakes.
+    let mut reduced = Runtime::new((stepped, true), view, (100.0, 100.0), Env::new(true, 1.0));
+    assert!(!reduced.frame(0.0));
+    assert_eq!(reduced.wake_deadline(), None);
+    assert_eq!(pixels(&reduced), poses[0]);
+}
