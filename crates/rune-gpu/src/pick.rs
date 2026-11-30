@@ -32,11 +32,18 @@
 //! when a display GPU exists. Without overrides, a compositor device or a display's GPU, Rune
 //! takes the lowest-power adapter. `RUNE_GPU_LOG=1` prints every pick in a process with its
 //! reason; without it, a machine with more than one GPU still prints the first once per process.
+//!
+//! An app states its own power class with `prefer_gpu`, which `WGPU_POWER_PREF` still overrides.
+//! It goes before the compositor's and the displays' GPUs, as `WGPU_POWER_PREF` does: a CAD or 3D
+//! app on a hybrid laptop then draws on the discrete GPU and the system presents across to the
+//! panel, as it does for a game.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     EnvName,
     EnvPower,
+    /// The app's `prefer_gpu`.
+    App(wgpu::PowerPreference),
     Compositor,
     Display,
     /// Offscreen or test work, on the GPU driving the primary display.
@@ -51,6 +58,9 @@ impl Reason {
         match self {
             Reason::EnvName => "WGPU_ADAPTER_NAME",
             Reason::EnvPower => "WGPU_POWER_PREF",
+            Reason::App(wgpu::PowerPreference::HighPerformance) => "the app prefers high performance",
+            Reason::App(wgpu::PowerPreference::LowPower) => "the app prefers low power",
+            Reason::App(wgpu::PowerPreference::None) => "the app has no power preference",
             Reason::Compositor => "the compositor's GPU",
             Reason::Display => "the GPU driving the primary display",
             Reason::WindowGpu => "the GPU a window would get (it drives the primary display)",
@@ -106,6 +116,30 @@ fn shows(compositor: Option<&str>, pci: &str) -> bool {
     compositor.is_none_or(|compositor| same_pci(compositor, pci))
 }
 
+/// The app's power class (`prefer_gpu`), once it stated one.
+static APP_POWER: std::sync::Mutex<Option<wgpu::PowerPreference>> = std::sync::Mutex::new(None);
+
+/// Picks the GPU by `power` from now on, process-wide, ahead of the GPU the compositor or a
+/// display would give the window and of the lowest-power fallback, as `WGPU_POWER_PREF` does:
+/// `HighPerformance` puts a CAD or 3D app on a dual-GPU laptop's discrete GPU. `WGPU_ADAPTER_NAME`
+/// and `WGPU_POWER_PREF` still override it, and a transparent window may still move to a GPU that
+/// composites its translucent pixels. Call it first in `main`, before `prewarm_gpu` and before the
+/// app runs: a device already made keeps its GPU (a device lost and made again follows it).
+/// `RUNE_GPU_LOG=1` prints the GPU chosen and why. The web leaves the choice to the browser.
+pub fn prefer_gpu(power: wgpu::PowerPreference) {
+    *APP_POWER.lock().unwrap_or_else(|e| e.into_inner()) = Some(power);
+}
+
+fn app_power() -> Option<wgpu::PowerPreference> {
+    *APP_POWER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The power class an adapter request goes by ahead of the compositor's and the displays' GPUs,
+/// and why: `WGPU_POWER_PREF` (`env`), else the app's `prefer_gpu` (`app`).
+fn requested_power(env: Option<wgpu::PowerPreference>, app: Option<wgpu::PowerPreference>) -> Option<(wgpu::PowerPreference, Reason)> {
+    env.map(|power| (power, Reason::EnvPower)).or_else(|| app.map(|power| (power, Reason::App(power))))
+}
+
 /// The adapter for `surface` (or for offscreen work without one, unless it's for a surface not
 /// made yet: `presented`), by the order in the module docs.
 pub fn pick(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, presented: bool) -> Result<Pick, String> {
@@ -130,9 +164,9 @@ pub fn pick(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, pres
         };
         return Ok(log(Pick { adapter, reason: Reason::EnvName, compositor }, enumerated));
     }
-    if let Some(power) = wgpu::PowerPreference::from_env() {
+    if let Some((power, reason)) = requested_power(wgpu::PowerPreference::from_env(), app_power()) {
         let adapter = request(instance, surface, power)?;
-        return Ok(log(Pick { adapter, reason: Reason::EnvPower, compositor }, enumerated));
+        return Ok(log(Pick { adapter, reason, compositor }, enumerated));
     }
     if let Some(pci) = compositor.as_deref() {
         let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
@@ -325,9 +359,9 @@ mod dxgi {
             };
             return Some(Err(error));
         }
-        let (adapter, reason) = if let Some(power) = wgpu::PowerPreference::from_env() {
+        let (adapter, reason) = if let Some((power, reason)) = super::requested_power(wgpu::PowerPreference::from_env(), super::app_power()) {
             let preference = if power == wgpu::PowerPreference::HighPerformance { DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE } else { DXGI_GPU_PREFERENCE_MINIMUM_POWER };
-            (by_preference(preference)?, Reason::EnvPower)
+            (by_preference(preference)?, reason)
         } else if let Some(found) = super::display_devices()
             .iter()
             .find_map(|ids| hardware.iter().find(|(_, d)| (d.VendorId, d.DeviceId) == *ids))
