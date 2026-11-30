@@ -223,7 +223,7 @@ fn push_change(history: &mut Arc<History>, rich: bool, change: Change, prior: Pr
 
 /// Where `a` and `b` differ: the byte both share up to (a character boundary), and how many
 /// bytes of each follow before what they share at the end.
-fn diff(a: &str, b: &str) -> (usize, usize, usize) {
+pub(super) fn diff(a: &str, b: &str) -> (usize, usize, usize) {
     let (x, y) = (a.as_bytes(), b.as_bytes());
     let mut pre = rune_text::common_start(x, y);
     while !a.is_char_boundary(pre) || !b.is_char_boundary(pre) {
@@ -419,6 +419,38 @@ impl TextEdit {
             out
         };
         push_change(&mut self.history, self.rich, change, r.prior, kind, mid);
+    }
+
+    /// Folds the document as it is now into the newest undo step, when that step is the edit
+    /// that led to `before` and nothing has been undone since: the step then goes from where it
+    /// started straight here, and a step left changing nothing goes. False when there's no such
+    /// step.
+    pub(super) fn fold_into_newest(&mut self, before: &Snapshot) -> bool {
+        let h = &self.history;
+        let Some(last) = h.undo.back() else { return false };
+        if !h.redo.is_empty() || !last.leads_to(&before.text, true) || last.after != Meta::of(before) {
+            return false;
+        }
+        let mut text = Wiped(before.text.as_str().to_owned());
+        text.replace_range(last.at..last.at + last.inserted.len(), &last.removed);
+        let m = &last.before;
+        let start = Snapshot { text: Arc::new(text), anchor: m.anchor, focus: m.focus, secondary: m.secondary.clone(), marks: m.marks.clone(), blocks: m.blocks.clone(), soft_breaks: m.soft_breaks.clone() };
+        let after = self.meta_now();
+        let unchanged = start.text.as_str() == self.text && Meta::of(&start) == after;
+        let change = (!unchanged).then(|| Change::to_text(&start, &self.text, after));
+        let h = Arc::make_mut(&mut self.history);
+        if let Some(gone) = h.undo.pop_back() {
+            h.bytes -= gone.bytes();
+        }
+        match change {
+            Some(change) => {
+                h.bytes += change.bytes();
+                h.undo.push_back(change);
+            }
+            // The edit and its amend undo each other: typing after them starts a new step.
+            None => h.run = Run::Closed,
+        }
+        true
     }
 
     fn meta_now(&self) -> Meta {
