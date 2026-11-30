@@ -178,6 +178,8 @@ pub(crate) struct CanvasInput {
     pub button: Option<ButtonFn>,
     /// [`PointerButton::bit`]s of the buttons besides the primary that press and drag it.
     pub buttons: u8,
+    /// [`El::control_click_presses`].
+    pub control_click: bool,
 }
 
 impl CanvasInput {
@@ -384,6 +386,25 @@ impl El {
     pub fn pointer_buttons(mut self, buttons: impl IntoIterator<Item = PointerButton>) -> Self {
         let bits = buttons.into_iter().fold(0, |bits, b| bits | b.bit());
         self.canvas_input().buttons |= bits;
+        self
+    }
+
+    /// A Ctrl + primary press over this element, or over anything inside it, stays a primary
+    /// press with [`Mods::ctrl`](crate::Mods::ctrl) set ([`Tx::mods`]), where macOS would make it
+    /// a control-click: the secondary press that opens a context menu. A canvas that gives Ctrl
+    /// a meaning of its own (a temporary pan while Ctrl is held, a Ctrl-click that differs from
+    /// a Cmd-click) asks for this. The secondary button still reaches `on_secondary_press`.
+    /// Elsewhere Ctrl + primary is a primary press already, so this changes nothing there.
+    ///
+    /// ```no_run
+    /// # use rune::{Drag, El, el};
+    /// # struct Canvas { panning: bool }
+    /// let _: El = el()
+    ///     .control_click_presses()
+    ///     .on_drag(|c: &mut Canvas, _: &mut Drag, tx| c.panning = tx.mods().ctrl);
+    /// ```
+    pub fn control_click_presses(mut self) -> Self {
+        self.canvas_input().control_click = true;
         self
     }
 
