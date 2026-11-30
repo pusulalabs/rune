@@ -2671,7 +2671,10 @@ Files are offered as copies (`DragItem::allow_move` also offers a move), an app 
 dropped into System Settings' privacy lists, and the picture under the pointer is a snapshot of
 the element unless `DragItem::image` sets one (call `DragImage::hotspot(x, y)` to pin an
 image-local point under the pointer instead of centring the image). `on_drag_end` receives
-`DragOutcome::Copied`, `Moved`, `Linked` or `Cancelled`. The app's own windows take no drop
+`DragOutcome::Copied`, `Moved` or `Linked` for a drop, `NotAccepted` when the user let go where
+nothing took it, `Escaped` when the user pressed Escape, and `Cancelled` when the platform
+doesn't say which of those two it was: Windows always says, Wayland says `NotAccepted` only when
+a target under the pointer refused the drop, and macOS never does. The app's own windows take no drop
 from its drags unless `DragItem::within_app` offers it to them: their `on_drop_files` targets
 then receive the files as they would from Finder (an image dragged from a list into a composer).
 
