@@ -28,6 +28,12 @@ pub(super) fn autolink_inline(inl: &mut Inline, image_ranges: &[(usize, usize)])
     if cursor < inl.text.len() {
         scan_bare_urls(&inl.text, cursor, inl.text.len(), &mut found);
     }
+    add_links(inl, found);
+}
+
+/// Adds `found` (byte ranges of `inl.text` outside its links, and their destinations) to
+/// `inl.links`, with a [`Style::Link`] span over each.
+pub(super) fn add_links(inl: &mut Inline, found: Vec<(usize, usize, String)>) {
     if found.is_empty() {
         return;
     }
