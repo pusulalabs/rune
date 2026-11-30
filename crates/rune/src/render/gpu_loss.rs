@@ -473,6 +473,7 @@ fn install_uncaptured_terminal(
             );
         }
         print_once(&printed, message);
+        super::uncaptured::report(&super::uncaptured::GpuError::of(&error));
     }));
 }
 
@@ -480,6 +481,7 @@ fn install_uncaptured_terminal(
 fn log_uncaptured(device: &wgpu::Device, printed: Arc<Mutex<Printed>>) {
     device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
         print_once(&printed, error.to_string());
+        super::uncaptured::report(&super::uncaptured::GpuError::of(&error));
     }));
 }
 
