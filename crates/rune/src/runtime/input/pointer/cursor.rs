@@ -3,7 +3,10 @@
 use super::*;
 
 impl RuntimeCore {
-    pub(crate) fn pointer_move(&mut self, app: &dyn ViewDriver, x: f32, y: f32) { self.move_pointer(app, x, y, true); }
+    pub(crate) fn pointer_move(&mut self, app: &dyn ViewDriver, x: f32, y: f32) {
+        let _press = self.press_activation_held();
+        self.move_pointer(app, x, y, true);
+    }
 
     /// `drag_move` false keeps a held drag from getting a `Phase::Move`: a release at the
     /// point the drag last saw has nothing new to report, and its instant transaction would
