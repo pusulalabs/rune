@@ -530,3 +530,10 @@ fn conceal_seam_rejects_hidden_window_rolls_back_on_error_and_cleans_up_on_hide(
     assert!(!handle.native.concealed.load(Ordering::Acquire));
     assert_eq!(seam.calls, vec![ConcealCall::Visual(false), ConcealCall::Hittest(true)]);
 }
+/// Without a native window there is no pointer to move: an error, never a no-op that says it
+/// moved it.
+#[test]
+fn a_handle_without_a_native_window_cannot_move_the_pointer() {
+    let handle = WindowHandle::new("w");
+    assert_eq!(handle.set_pointer_position((10.0, 10.0)).unwrap_err(), "window is closed");
+}
