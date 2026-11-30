@@ -81,9 +81,11 @@ pub(in crate::window) fn sync_chrome_core(rt: &mut RuntimeCore, w: &Win, chrome:
     #[cfg(not(target_os = "macos"))]
     let leading = place_chrome(&w.window, frame);
     rt.set_titlebar_inset(leading);
-    let caption = caption(w, resolved);
+    // The window manager's state first: a Linux frame's caption reads what it allows.
+    let _ = sync_wm_state_core(rt, w);
+    let caption = caption(w, titlebar, resolved, &rt.window_manager_state());
     let scale = w.window.scale_factor() as f32;
-    let height = resolved.filter(|_| custom_frame(w)).map_or(0.0, |t| t.height());
+    let height = resolved.filter(|_| custom_frame(w, titlebar)).map_or(0.0, |t| t.height());
     let buttons = caption.map_or(0.0, |c| c.width(scale));
     // The traffic lights' room is on the right in a right-to-left app on macOS, as the caption
     // buttons' is on the left on Windows.
@@ -97,7 +99,6 @@ pub(in crate::window) fn sync_chrome_core(rt: &mut RuntimeCore, w: &Win, chrome:
     rt.set_caption(caption);
     rt.set_maximized(w.is_maximized());
     rt.set_full_screen(full_screen);
-    let _ = sync_wm_state_core(rt, w);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         let (policy, borderless) = rt.resize_edges_config();
@@ -140,26 +141,29 @@ fn lights_right(w: &Win) -> bool {
     { let _ = w; false }
 }
 
-/// Whether Rune replaced the native title bar: macOS draws the app's titlebar under its
-/// transparent one; Windows has the custom frame, and Linux Rune's own where the Wayland
-/// compositor draws none (`titlebar::linux`).
-fn custom_frame(w: &Win) -> bool {
+/// Whether Rune replaced the native title bar of a window with the app's `titlebar`: macOS draws
+/// the app's titlebar under its transparent one; Windows has the custom frame, and Linux Rune's
+/// own where the Wayland compositor draws none or the app draws the whole frame
+/// (`titlebar::linux`).
+fn custom_frame(w: &Win, titlebar: Option<crate::Titlebar>) -> bool {
     #[cfg(target_os = "windows")]
-    return w.native.frame.is_some();
+    { let _ = titlebar; w.native.frame.is_some() }
     #[cfg(target_os = "macos")]
-    { let _ = w; true }
+    { let _ = (w, titlebar); true }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-    { let _ = w; crate::titlebar::linux::chosen() }
+    { titlebar.is_some_and(|t| crate::titlebar::linux::has_own_frame(t, is_wayland_window(&w.window))) }
     #[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
-    { let _ = w; false }
+    { let _ = (w, titlebar); false }
 }
 
-/// The caption buttons a custom frame draws for `titlebar`; hidden in full screen or when
+/// The caption buttons a custom frame draws for `resolved`, the app's `titlebar` as the view set
+/// it, under the window manager's state `wm`; hidden in full screen or when
 /// `Titlebar::controls(false)` is set.
-fn caption(w: &Win, titlebar: Option<crate::Titlebar>) -> Option<crate::titlebar::Caption> {
+#[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_variables))]
+fn caption(w: &Win, titlebar: Option<crate::Titlebar>, resolved: Option<crate::Titlebar>, wm: &crate::WindowManagerState) -> Option<crate::titlebar::Caption> {
     #[cfg(target_os = "windows")]
     return w.native.frame.as_ref().map(|f| {
-        if let Some(t) = titlebar {
+        if let Some(t) = resolved {
             f.set_height(t.height());
             f.set_controls(t.has_controls());
         }
@@ -167,10 +171,9 @@ fn caption(w: &Win, titlebar: Option<crate::Titlebar>) -> Option<crate::titlebar
     });
     // Rune's own frame: the desktop's buttons, and resize edges while the window floats.
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-    return titlebar.filter(|_| crate::titlebar::linux::chosen()).map(|t| {
-        // What the compositor allows and which sides it tiled, as `Cx::window_actions` and
+    return resolved.filter(|_| custom_frame(w, titlebar)).map(|t| {
+        // What the window manager allows and which sides it tiled, as `Cx::window_actions` and
         // `Cx::tiled_edges` report them.
-        let wm = linux_wm_state::read_wayland(&w.window);
         let tiled = wm.tiled_edges.unwrap_or_default();
         let window = crate::titlebar::linux::WindowState {
             maximized: w.is_maximized(),
@@ -184,7 +187,7 @@ fn caption(w: &Win, titlebar: Option<crate::Titlebar>) -> Option<crate::titlebar
         crate::titlebar::Caption { hidden: caption.hidden || !t.has_controls(), ..caption }
     });
     #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
-    { let _ = (w, titlebar); None }
+    { let _ = (w, titlebar, resolved, wm); None }
 }
 
 /// Interior resize bands for a Wayland `DecorationMode::Server` window.
