@@ -1,11 +1,31 @@
-//! `Tx`'s held-press repeat: a drag handler hears a press it holds still again, as AppKit
-//! repeats a held scroll bar track or stepper.
+//! `Tx`'s reads about the press a handler runs for: whether it brought the window forward,
+//! and its held-press repeat, as AppKit repeats a held scroll bar track or stepper.
 
 use std::time::Duration;
 
 use crate::Tx;
 
 impl Tx {
+    /// Whether the mouse press this handler runs for brought the window to the front
+    /// ([`PressActivation`](crate::PressActivation)), in every handler its gesture runs: the
+    /// button-down's (`on_drag`'s `Phase::Down`, `on_any_press`, `on_secondary_press`,
+    /// `on_button`), the drag's moves and the release's (`on_press`, `Phase::Up`). `None` in
+    /// handlers no mouse press runs (keys, touches, timers, polls, the pointer moving with no
+    /// button held).
+    ///
+    /// A draw tool lets the click that brings the window back from another app only focus it:
+    ///
+    /// ```no_run
+    /// # use rune::{Drag, El, Phase, PressActivation, el};
+    /// # struct Canvas { vertices: Vec<(f32, f32)>, focus_click: bool }
+    /// let _: El = el().on_drag(|c: &mut Canvas, d: &mut Drag, tx| match d.phase {
+    ///     Phase::Down => c.focus_click = tx.press_activation() == Some(PressActivation::Activating),
+    ///     Phase::Up if !c.focus_click => c.vertices.push((d.x, d.y)),
+    ///     _ => {}
+    /// });
+    /// ```
+    pub fn press_activation(&self) -> Option<crate::PressActivation> { self.press_activation }
+
     /// Whether any mouse button is held down anywhere in the window, matching
     /// [`PointerEvent::pressing`](crate::PointerEvent::pressing). In
     /// [`El::on_link_hover`](crate::El::on_link_hover) (and `rune_kit::Markdown::on_link_hover`),

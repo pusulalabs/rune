@@ -1,3 +1,4 @@
+pub(crate) mod activation;
 pub(crate) mod canvas_input;
 pub(crate) mod chord;
 mod chord_label;

@@ -718,6 +718,7 @@ impl RuntimeCore {
         let queued = self.frame.queue.split_off(start);
         for q in queued {
             let _input = crate::input::time::scope(q.at);
+            let _press = crate::input::activation::scope(q.press);
             #[cfg(debug_assertions)]
             let checks = self.frame.live_checks();
             let r = self.run_action(app, q.action, tx);
