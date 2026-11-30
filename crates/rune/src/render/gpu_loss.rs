@@ -451,6 +451,7 @@ fn install_uncaptured_terminal(
             }
         };
         if let Some(line) = line { eprintln!("{line}"); }
+        super::uncaptured::report(&super::uncaptured::GpuError::of(&error));
     }));
 }
 
@@ -471,6 +472,7 @@ fn log_uncaptured(device: &wgpu::Device, printed: Arc<Mutex<Printed>>) {
             }
         };
         if let Some(line) = line { eprintln!("{line}"); }
+        super::uncaptured::report(&super::uncaptured::GpuError::of(&error));
     }));
 }
 

@@ -57,6 +57,7 @@ pub(crate) mod layer_blur;
 pub(crate) mod surface_alpha;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod translucency;
+pub(crate) mod uncaptured;
 
 pub mod cpu_boot;
 pub use loss_latch::GpuLossPolicy;
