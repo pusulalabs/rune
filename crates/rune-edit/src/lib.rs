@@ -14,6 +14,7 @@ use zeroize::{Zeroize, Zeroizing};
 use rune_core::color::Color;
 use rune_text::Link;
 
+mod amend;
 mod caret_motion;
 mod direction_keys;
 mod display;
