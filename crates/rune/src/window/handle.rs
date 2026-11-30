@@ -586,6 +586,37 @@ impl WindowHandle {
         self.send(move |slot| WakeEvent::Window(slot, WindowRequest::Open(token)));
     }
     pub fn close(&self) { self.send(|slot| WakeEvent::Window(slot, WindowRequest::Close)); }
+    /// Moves the pointer to `position`, in window points from the top-left of the window's
+    /// content: view points times `Cx::zoom`, and the same at any display scale. Call it on the UI
+    /// thread, as from a handler or `App::on_window`. Errors, never a silent no-op, where it can't:
+    ///
+    /// - **X11, Windows, macOS:** the system moves it at once.
+    /// - **Wayland:** the compositor moves it when it offers `wp_pointer_warp_v1`, a pointer is
+    ///   over the window and the position is inside the window; an error when either is missing,
+    ///   and when the compositor offers no way to move it at all. The compositor may still
+    ///   decline without saying, as the protocol allows. While `El::pointer_lock` holds the
+    ///   pointer, the position is where it shows when the lock ends.
+    /// - **Before the window exists, after it closes, headless runs, the web, iOS and Android:**
+    ///   an error.
+    ///
+    /// ```no_run
+    /// use rune::{App, AppSpec, el};
+    ///
+    /// App::new(AppSpec::new("Warp", (320.0, 200.0), || (), |_, _| el()))
+    ///     .on_window(|window| {
+    ///         if let Err(error) = window.set_pointer_position((160.0, 100.0)) {
+    ///             eprintln!("the pointer stays where it is: {error}");
+    ///         }
+    ///     })
+    ///     .run();
+    /// ```
+    pub fn set_pointer_position(&self, position: (f64, f64)) -> Result<(), String> {
+        let window = self.window()?;
+        window.set_cursor_position(winit::dpi::LogicalPosition::new(position.0, position.1)).map_err(|error| match error {
+            winit::error::ExternalError::NotSupported(_) => "this platform can't move the pointer".to_owned(),
+            other => format!("the pointer can't move there: {other}"),
+        })
+    }
     /// Borrow a raw native handle while alive. Platform thread restrictions still apply;
     /// do not retain an extracted pointer beyond the callback.
     pub fn with_raw_handle<R>(&self, f: impl for<'a> FnOnce(winit::raw_window_handle::WindowHandle<'a>) -> R) -> Result<R, String> {
