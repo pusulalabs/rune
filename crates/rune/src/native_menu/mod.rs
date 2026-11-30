@@ -7,6 +7,9 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::machine::{Attempt, Seq};
 use crate::{App, AppHandle, Shortcut, Tx, app::Shared};
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod about_panel;
+pub use about_panel::AboutPanel;
 #[cfg(any(test, target_os = "macos"))]
 mod bar_wait;
 #[cfg(target_os = "macos")]

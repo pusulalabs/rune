@@ -1,0 +1,1 @@
+- Added `AboutPanel`: the name, version line, build, copyright, credits text and icon AppKit's standard About panel shows in place of the bundle's, put up with `AboutPanel::show` (`orderFrontStandardAboutPanelWithOptions:`) from a `MenuItem::about` action; it returns an error off the main thread, for bytes that aren't an image and on every platform but macOS.
