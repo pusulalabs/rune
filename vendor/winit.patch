@@ -4946,3 +4946,58 @@ index e0158eff5..ae876e154 100644
      /// - **iOS / Android / Web / Orbital:** Always returns an [`ExternalError::NotSupported`].
      #[inline]
      pub fn set_cursor_position<P: Into<Position>>(&self, position: P) -> Result<(), ExternalError> {
+diff --git a/src/platform/macos.rs b/src/platform/macos.rs
+--- a/src/platform/macos.rs
++++ b/src/platform/macos.rs
+@@ -575,2 +575,31 @@
+     crate::platform_impl::ime_text::REPLACEMENT.with_borrow_mut(|r| r.take())
+ }
++
++thread_local! {
++    /// Rune: the `eventNumber` and `timestamp` of the last mouse-down AppKit asked a winit view to
++    /// accept as a first mouse (`acceptsFirstMouse:`).
++    pub(crate) static FIRST_MOUSE: std::cell::Cell<Option<(isize, f64)>> = const { std::cell::Cell::new(None) };
++}
++
++/// Rune: whether the mouse-down AppKit is dispatching now (`NSApp.currentEvent`) is one it asked a
++/// winit view to accept as a first mouse (`acceptsFirstMouse:`), which it asks only of the click
++/// that brings an inactive window, or a window of an inactive app, forward. A press's
++/// `WindowEvent::MouseInput` handler reads it while winit dispatches that press. False off the
++/// main thread, while no mouse-down is being dispatched, and for a mouse-down AppKit asked no
++/// winit view about.
++pub fn current_event_is_first_mouse() -> bool {
++    use objc2_app_kit::NSApplication;
++    let Some(mtm) = objc2_foundation::MainThreadMarker::new() else { return false };
++    let Some(event) = NSApplication::sharedApplication(mtm).currentEvent() else { return false };
++    // SAFETY: `type` is valid for every event; `eventNumber` only for mouse events, so it is read
++    // only after the type says this is a mouse-down.
++    unsafe {
++        is_mouse_down(event.r#type())
++            && FIRST_MOUSE.with(|first| first.get()) == Some((event.eventNumber(), event.timestamp()))
++    }
++}
++
++pub(crate) fn is_mouse_down(kind: objc2_app_kit::NSEventType) -> bool {
++    use objc2_app_kit::NSEventType;
++    matches!(kind, NSEventType::LeftMouseDown | NSEventType::RightMouseDown | NSEventType::OtherMouseDown)
++}
+diff --git a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
+--- a/src/platform_impl/macos/view.rs
++++ b/src/platform_impl/macos/view.rs
+@@ -811,6 +811,15 @@
+ 
+         #[method(acceptsFirstMouse:)]
+-        fn accepts_first_mouse(&self, _event: &NSEvent) -> bool {
++        fn accepts_first_mouse(&self, event: Option<&NSEvent>) -> bool {
+             trace_scope!("acceptsFirstMouse:");
++            // AppKit asks with the mouse-down that brings the window forward. `eventNumber` is
++            // valid only for mouse events, so the type is checked first.
++            if let Some(event) = event {
++                let first = unsafe {
++                    crate::platform::macos::is_mouse_down(event.r#type())
++                        .then(|| (event.eventNumber(), event.timestamp()))
++                };
++                crate::platform::macos::FIRST_MOUSE.with(|cell| cell.set(first));
++            }
+             self.ivars().accepts_first_mouse
+         }

@@ -800,8 +800,17 @@ declare_class!(
         }
 
         #[method(acceptsFirstMouse:)]
-        fn accepts_first_mouse(&self, _event: &NSEvent) -> bool {
+        fn accepts_first_mouse(&self, event: Option<&NSEvent>) -> bool {
             trace_scope!("acceptsFirstMouse:");
+            // AppKit asks with the mouse-down that brings the window forward. `eventNumber` is
+            // valid only for mouse events, so the type is checked first.
+            if let Some(event) = event {
+                let first = unsafe {
+                    crate::platform::macos::is_mouse_down(event.r#type())
+                        .then(|| (event.eventNumber(), event.timestamp()))
+                };
+                crate::platform::macos::FIRST_MOUSE.with(|cell| cell.set(first));
+            }
             self.ivars().accepts_first_mouse
         }
     }

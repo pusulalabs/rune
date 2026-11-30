@@ -420,6 +420,8 @@ pub(in crate::runtime) struct PointerState {
     pub(in crate::runtime) last_interaction: Option<InteractionStamp>,
     /// Cached `Tx::hovered` / `Tx::is_hovered` snapshot keyed by pointer, capture, modal and build.
     pub(in crate::runtime) hover_cache: std::cell::RefCell<HoverCache>,
+    /// Which press brought the window forward (`runtime/input/activation.rs`).
+    pub(in crate::runtime) activation: super::activation::Activation,
 }
 
 impl PointerState {
@@ -460,6 +462,7 @@ impl PointerState {
             hover_dirty: true,
             last_interaction: None,
             hover_cache: std::cell::RefCell::new(HoverCache::default()),
+            activation: Default::default(),
         }
     }
 
