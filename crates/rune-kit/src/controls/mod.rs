@@ -88,6 +88,7 @@ pub(crate) mod link;
 pub(crate) mod number_field;
 pub(crate) mod radio;
 pub(crate) mod range_slider;
+pub(crate) mod scrub;
 pub(crate) mod segmented;
 pub(crate) mod shortcut_recorder;
 pub(crate) mod slider;
