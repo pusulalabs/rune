@@ -146,3 +146,11 @@ fn callback_route_drains_pre_bind_requests_and_forwards_live_requests_and_readin
     assert!(!handle.is_ready());
     assert_eq!(handle.scale(), None);
 }
+
+/// Without a native window there is no pointer to move: an error, never a no-op that says it
+/// moved it.
+#[test]
+fn a_handle_without_a_native_window_cannot_move_the_pointer() {
+    let handle = WindowHandle::new("w");
+    assert_eq!(handle.set_pointer_position((10.0, 10.0)).unwrap_err(), "window is closed");
+}
