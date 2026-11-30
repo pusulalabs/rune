@@ -390,3 +390,11 @@ fn transient_outcome_is_none_without_live_window_and_stores_raw_state() {
         );
     }
 }
+
+/// Without a native window there is no pointer to move: an error, never a no-op that says it
+/// moved it.
+#[test]
+fn a_handle_without_a_native_window_cannot_move_the_pointer() {
+    let handle = WindowHandle::new("w");
+    assert_eq!(handle.set_pointer_position((10.0, 10.0)).unwrap_err(), "window is closed");
+}

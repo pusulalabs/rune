@@ -1,0 +1,1 @@
+- Added `WindowHandle::set_pointer_position((x, y))`: moves the pointer to a point in window points on X11, Windows and macOS, and on Wayland through `wp_pointer_warp_v1` (vendored winit) when the compositor offers it and a pointer is over the window; it returns an error, never a silent no-op, where the platform can't.
