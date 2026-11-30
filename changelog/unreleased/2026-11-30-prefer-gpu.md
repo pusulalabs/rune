@@ -1,0 +1,1 @@
+- Added `rune::prefer_gpu(wgpu::PowerPreference)`: a process-wide power class that adapter selection uses ahead of the compositor's GPU, the primary display's GPU and the lowest-power fallback, as `WGPU_POWER_PREF` does; `WGPU_ADAPTER_NAME` and `WGPU_POWER_PREF` still override it, and `RUNE_GPU_LOG=1` names it as the reason.
