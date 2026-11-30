@@ -91,12 +91,14 @@ mod stream;
 mod style;
 mod table;
 mod task;
+mod text_links;
 
 pub use find::{Case, Rendered, find};
 pub use image::{ImageFrame, MissingImage};
 pub use style::MarkdownStyle;
 pub use table::TableShrink;
 pub use task::TaskActiveMark;
+pub use text_links::TextLink;
 #[cfg(feature = "mermaid")] pub(crate) use style::DiagramPaint;
 
 use crate::budget::Budget;
@@ -121,6 +123,7 @@ use parser::{BlockMap, CLOSE, Cut, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, 
 use parser::parse_doc;
 use render::{Renderer, hash_of, rendered_keys, source_copy};
 use stream::parse_streaming_with;
+use text_links::TextLinks;
 
 /// An inline style run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -323,6 +326,7 @@ pub struct Markdown {
     trailing_last_line: Option<(f32, El)>,
     justify: bool,
     reveal_lines: Option<f32>,
+    text_links: Option<TextLinks>,
 }
 
 #[cfg(test)]
@@ -338,7 +342,7 @@ impl Markdown {
             diagram_frame: None,
             #[cfg(feature = "mermaid")]
             diagram_frame_key: None,
-            code_frame: None, code_frame_key: None, diff_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None }
+            code_frame: None, code_frame_key: None, diff_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None, text_links: None }
     }
     /// Highlight UTF-8 byte ranges of the Markdown source string (see [`find`]).
     ///
@@ -641,6 +645,40 @@ impl Markdown {
         self
     }
 
+    /// Links what `f` finds in the document's text: `f` gets each run of text outside code
+    /// (blocks and spans), links and math, and returns the [`TextLink`]s in it, each a byte
+    /// range of the run, the target [`Self::on_link`] hears when it's pressed, and optionally
+    /// the text drawn in its place. The rest of the run stays as it is. Emphasis doesn't split
+    /// a run, so a link can cross into bold text, which then covers all of a replacement.
+    ///
+    /// The parse stays cached by source as without `f`, and `f`'s output is cached per block
+    /// under `key` and the type of `f`: give `key` whatever that output depends on besides the
+    /// run (the set of names `f` links, its language), and a change to it links the document
+    /// again. A stream calls `f` only on the blocks still arriving. [`find`] searches the text
+    /// as written, not what replaces it; [`Self::highlights`] take source ranges, and one over
+    /// any of a replaced range covers all of the text that replaces it.
+    ///
+    /// ```
+    /// # use rune_kit::{Kit, Markdown, markdown::TextLink};
+    /// # struct App;
+    /// # impl App { fn show(&mut self, _: &str) {} }
+    /// # let (src, revision) = ("Parcel @410/8 is new.", 7u64);
+    /// # let kit = Kit::neutral(true);
+    /// // `@410/8` in text links to `parcel:410/8` and draws as "Block 410, parcel 8".
+    /// let view = Markdown::new(src)
+    ///     .text_links(revision, |run: &str| {
+    ///         run.match_indices("@410/8")
+    ///             .map(|(at, m)| TextLink::new(at..at + m.len(), "parcel:410/8").text("Block 410, parcel 8"))
+    ///             .collect()
+    ///     })
+    ///     .on_link(|s: &mut App, url| s.show(url))
+    ///     .build(&kit);
+    /// ```
+    pub fn text_links(mut self, key: impl Hash, f: impl Fn(&str) -> Vec<TextLink> + 'static) -> Self {
+        self.text_links = Some(TextLinks::new(key, f));
+        self
+    }
+
     /// Colours code blocks with `f` instead of the built-in highlighter: it gets a fence's language
     /// as written (its info string's first word; `None` for an indented block or a bare fence)
     /// and the code, and returns byte ranges of the code with a token kind, which the style's
@@ -746,6 +784,7 @@ impl Markdown {
                 self.reveal_lines.map(f32::to_bits),
                 self.missing_image,
                 self.tentative,
+                self.text_links.as_ref().map(|t| t.id),
             ));
             return rune::memo::cached(h, || self.render_uncached(style));
         }
@@ -759,6 +798,10 @@ impl Markdown {
             stream_cached_with_meta(&self.src, self.autolink, self.hard_breaks)
         } else {
             doc_cached_with_meta(&self.src, self.autolink, self.hard_breaks)
+        };
+        let (blocks, maps, meta) = match &self.text_links {
+            Some(t) => t.apply(blocks, maps, meta),
+            None => (blocks, maps, meta),
         };
         let keys = if self.block_keys.is_empty() {
             Vec::new()
