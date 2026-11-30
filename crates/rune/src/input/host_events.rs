@@ -144,11 +144,14 @@ pub(crate) fn mouse_button_core(
     input: MouseButtonInput,
     control_click: &mut bool,
 ) -> ButtonAction {
+    // A control-click is a secondary press, unless what is under it keeps it a primary one.
+    let ctrl_click_is_secondary = input.ctrl_click_is_secondary
+        && !(input.pressed && input.mods.ctrl && rt.control_click_presses(input.x, input.y));
     let action = mouse_button_action(
         input.button,
         input.pressed,
         input.mods.ctrl,
-        input.ctrl_click_is_secondary,
+        ctrl_click_is_secondary,
         control_click,
     );
     match action {
@@ -782,3 +785,7 @@ mod wheel_tests;
 #[cfg(test)]
 #[path = "host_events_ime_tests.rs"]
 mod ime_tests;
+
+#[cfg(test)]
+#[path = "host_events_control_click_tests.rs"]
+mod control_click_tests;
