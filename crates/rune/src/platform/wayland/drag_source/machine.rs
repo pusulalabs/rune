@@ -291,15 +291,20 @@ pub(crate) fn step(state: &mut State, event: Event) -> Vec<Effect> {
             }
         }
         Event::Cancelled { drag_id } => {
-            if state.active_drag_id() == Some(drag_id)
-                && let Some(s) = take_session(state)
-            {
-                let outcome = if s.version < 3 && s.sent_any {
-                    DragOutcome::Copied
-                } else {
-                    DragOutcome::Cancelled
-                };
-                push_teardown(&mut out, s.drag_id, outcome, true);
+            if state.active_drag_id() == Some(drag_id) {
+                // After `dnd_drop_performed` the user let go over a target, which then took
+                // nothing. Before it, `cancelled` is both Escape and a release over no target.
+                let dropped = matches!(state, State::Dropped(_));
+                if let Some(s) = take_session(state) {
+                    let outcome = if s.version < 3 && s.sent_any {
+                        DragOutcome::Copied
+                    } else if dropped {
+                        DragOutcome::NotAccepted
+                    } else {
+                        DragOutcome::Cancelled
+                    };
+                    push_teardown(&mut out, s.drag_id, outcome, true);
+                }
             }
         }
         Event::WindowClosed { surface } => {
