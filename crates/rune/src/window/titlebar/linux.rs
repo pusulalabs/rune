@@ -1,11 +1,14 @@
-//! A Linux window's own frame for `App::titlebar`, where the Wayland compositor draws none.
+//! A Linux window's own frame for `App::titlebar`, where the Wayland compositor draws none or the
+//! app draws the whole frame (`Titlebar::own_frame`).
 //!
 //! GNOME offers no server-side decorations (`xdg-decoration`), so winit would draw its own grey
 //! bar above the app's titlebar. Rune takes that bar away instead (the window opens without
 //! decorations), draws the caption buttons the desktop's button layout asks for
 //! (`org.gnome.desktop.wm.preferences` `button-layout`, through the settings portal) over the
 //! app's titlebar, and resizes the window from a band inside its edges (`caption::edges`). A
-//! compositor that draws the frame itself (KDE, Sway, Hyprland) keeps it, as X11 does.
+//! compositor that draws the frame itself (KDE, Sway, Hyprland) keeps it, as X11 does, unless the
+//! app draws the whole frame: then those windows open without decorations too and get the same
+//! frame, which X11 moves and resizes through `_NET_WM_MOVERESIZE`.
 //!
 //! The parts that decide nothing about a live window are plain data, built on every platform so
 //! the tests run on all of them.
@@ -120,8 +123,8 @@ pub(crate) fn desktop_layout() -> ButtonLayout {
     desktop.unwrap_or_default()
 }
 
-/// What `RUNE_LINUX_FRAME` asks for: `0` keeps winit's frame, `1` draws Rune's under any
-/// Wayland compositor; anything else leaves it to what the compositor offers.
+/// What `RUNE_LINUX_FRAME` asks for: `0` keeps the native frame, `1` draws Rune's under any
+/// Wayland compositor and on X11; anything else leaves it to the app and the compositor.
 pub(crate) fn forced(value: Option<&str>) -> Option<bool> {
     match value {
         Some("0") => Some(false),
@@ -130,22 +133,37 @@ pub(crate) fn forced(value: Option<&str>) -> Option<bool> {
     }
 }
 
-/// Whether this process's windows with `App::titlebar` get Rune's own frame (`choose`).
-static CHOSEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// `RUNE_LINUX_FRAME`, read once.
+static FORCED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
 
-/// Whether windows with `App::titlebar` have Rune's own frame, as the first of them found
-/// (`choose`); false before any opened.
-pub(crate) fn chosen() -> bool {
-    CHOSEN.get().copied().unwrap_or(false)
+fn forced_by_env() -> Option<bool> {
+    *FORCED.get_or_init(|| forced(crate::env::var("RUNE_LINUX_FRAME").as_deref()))
 }
 
-/// Whether a window with `App::titlebar` on this display gets Rune's own frame: on Wayland,
-/// where the compositor has no `xdg-decoration` to draw one with. Asked once, on winit's own
-/// connection, before the first such window is made. X11 and a display that doesn't answer keep
-/// the native frame.
+/// Whether the Wayland compositor has no `xdg-decoration` to draw a frame with, once `choose`
+/// asked it.
+static UNDECORATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Whether a window with `titlebar` (the app's, not one the view set since) has Rune's own frame:
+/// as `RUNE_LINUX_FRAME` forces it, else where the app draws the whole frame, else on Wayland
+/// (`wayland`) where the compositor draws none, as `choose` found before the first such window.
+pub(crate) fn has_own_frame(titlebar: crate::Titlebar, wayland: bool) -> bool {
+    decide(forced_by_env(), titlebar.has_own_frame(), wayland && UNDECORATED.get() == Some(&true))
+}
+
+/// The frame a window gets: `forced` by the environment, else Rune's own where the app draws the
+/// whole frame (`own`) or the compositor draws none (`undecorated`).
+pub(crate) fn decide(forced: Option<bool>, own: bool, undecorated: bool) -> bool {
+    forced.unwrap_or(own || undecorated)
+}
+
+/// Whether a window with `titlebar` on this display gets Rune's own frame (`has_own_frame`),
+/// asking a Wayland compositor once, on winit's own connection, whether it offers
+/// `xdg-decoration`, unless the answer can't change the choice. A display that doesn't answer
+/// counts as one that draws the frame.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 #[allow(unsafe_code)]
-pub(crate) fn choose(event_loop: &winit::event_loop::ActiveEventLoop) -> bool {
+pub(crate) fn choose(event_loop: &winit::event_loop::ActiveEventLoop, titlebar: crate::Titlebar) -> bool {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
     use wayland_backend::client::Backend;
     use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -157,15 +175,19 @@ pub(crate) fn choose(event_loop: &winit::event_loop::ActiveEventLoop) -> bool {
         fn event(_: &mut Self, _: &WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
     }
 
-    *CHOSEN.get_or_init(|| {
-        let Ok(RawDisplayHandle::Wayland(display)) = event_loop.display_handle().map(|d| d.as_raw()) else { return false };
-        if let Some(forced) = forced(crate::env::var("RUNE_LINUX_FRAME").as_deref()) { return forced; }
-        // SAFETY: winit owns this `wl_display` and keeps it alive for the event loop, which
-        // outlives every window; a foreign backend never closes it.
-        let backend = unsafe { Backend::from_foreign_display(display.display.as_ptr().cast()) };
-        let Ok((globals, _queue)) = registry_queue_init::<Probe>(&Connection::from_backend(backend)) else { return false };
-        !globals.contents().with_list(|list| list.iter().any(|global| global.interface == "zxdg_decoration_manager_v1"))
-    })
+    let Ok(RawDisplayHandle::Wayland(display)) = event_loop.display_handle().map(|d| d.as_raw()) else {
+        return has_own_frame(titlebar, false);
+    };
+    if forced_by_env().is_none() && !titlebar.has_own_frame() {
+        UNDECORATED.get_or_init(|| {
+            // SAFETY: winit owns this `wl_display` and keeps it alive for the event loop, which
+            // outlives every window; a foreign backend never closes it.
+            let backend = unsafe { Backend::from_foreign_display(display.display.as_ptr().cast()) };
+            let Ok((globals, _queue)) = registry_queue_init::<Probe>(&Connection::from_backend(backend)) else { return false };
+            !globals.contents().with_list(|list| list.iter().any(|global| global.interface == "zxdg_decoration_manager_v1"))
+        });
+    }
+    has_own_frame(titlebar, true)
 }
 
 #[cfg(test)]
