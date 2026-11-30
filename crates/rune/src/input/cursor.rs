@@ -36,6 +36,9 @@ pub enum Cursor {
     /// A closed hand (CSS `grabbing`), while the drag holds it. Chromium's on Windows, as for
     /// [`Cursor::Grab`].
     Grabbing,
+    /// A circle with a slash (CSS `not-allowed`): by default over a disabled control
+    /// ([`El::disabled`](crate::El::disabled)). AppKit's `operationNotAllowedCursor` on macOS,
+    /// `IDC_NO` on Windows, the theme's `not-allowed` on X11 and Wayland.
     NotAllowed,
     Move,
     /// Omnidirectional pan/scroll cursor (CSS `all-scroll`), indicating the area can be scrolled
