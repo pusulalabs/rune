@@ -10,6 +10,9 @@ pub enum LoopKind {
     /// Finite opacity/scale/translate/rotate choreography; holds its last pose at rest.
     Sequence(Sequence),
     Rotation,
+    /// A `Rotation` that turns in `steps` equal jumps a period and holds still between them
+    /// ([`LoopSpec::rotation_steps`]).
+    RotationSteps { steps: u32 },
     /// An eased one-way sweep that wraps, in fractions of the node's own size (an
     /// indeterminate progress segment). Descendants and hit tests follow it.
     Slide { from: [f32; 2], to: [f32; 2] },
@@ -37,6 +40,24 @@ impl LoopSpec {
     pub const fn rotation(period: f64) -> Self {
         Self { period, delay: 0.0, kind: LoopKind::Rotation }
     }
+    /// A [`Self::rotation`] that turns once a `period` in `steps` equal jumps, holding still
+    /// between them, as a loader that must not keep a window drawing at display rate for a job
+    /// that runs for minutes: the window draws only at each jump. Reduced motion holds the first
+    /// pose, as a rotation does. `steps` below 1 is 1.
+    ///
+    /// ```
+    /// use rune_motion::{LoopSpec, LoopTrack};
+    ///
+    /// // Ten jumps a second, each a tenth of a turn.
+    /// let track = LoopTrack::new(LoopSpec::rotation_steps(1.0, 10), 0.0);
+    /// assert_eq!(track.sample(0.05, false), 0.0);
+    /// assert_eq!(track.sample(0.15, false), std::f32::consts::TAU / 10.0);
+    /// assert!((track.next_step(0.15).unwrap() - 0.05).abs() < 1e-9);
+    /// ```
+    pub const fn rotation_steps(period: f64, steps: u32) -> Self {
+        let steps = if steps == 0 { 1 } else { steps };
+        Self { period, delay: 0.0, kind: LoopKind::RotationSteps { steps } }
+    }
     /// Reduced motion holds the sweep's midpoint; removal cools it back to no offset.
     pub const fn slide(period: f64, from: [f32; 2], to: [f32; 2]) -> Self {
         Self { period, delay: 0.0, kind: LoopKind::Slide { from, to } }
@@ -49,6 +70,13 @@ impl LoopSpec {
         }
         self
     }
+}
+
+/// Which of `steps` jumps a period `phase` (0–1) is on. A frame woken for a jump samples at the
+/// jump's own instant, which rounding may put a hair before it; that still counts as reached
+/// (the last jump of a turn reached early is `steps`, a whole turn, the same pose as 0).
+fn stepped(phase: f64, steps: f64) -> f64 {
+    (phase * steps + 1e-6).floor()
 }
 
 const fn is_slide(kind: LoopKind) -> bool {
@@ -238,6 +266,16 @@ impl LoopTrack {
             _ => None,
         }
     }
+    /// For a [`LoopSpec::rotation_steps`] track playing at `now`: how long on its clock until its
+    /// next jump, when it next needs a frame. `None` for other kinds, which draw on every frame
+    /// or on [`Self::frame_interval`], and for a track waiting on its delay
+    /// ([`Self::pending_start`]).
+    pub fn next_step(&self, now: f64) -> Option<f64> {
+        let LoopKind::RotationSteps { steps } = self.spec.kind else { return None };
+        if self.pending_start(now).is_some() || !self.active(now) { return None; }
+        let (steps, phase) = (f64::from(steps), self.phase(now));
+        Some(((stepped(phase, steps) + 1.0) / steps - phase).max(0.0) * self.spec.period)
+    }
     /// Opacity multiplier or clockwise radians. Reduced motion uses the calm first pose.
     pub fn sample(&self, now: f64, reduced: bool) -> f32 {
         self.sample_at(now, now, reduced)
@@ -248,6 +286,10 @@ impl LoopTrack {
             LoopKind::Sequence(_) => self.pose(now, reduced).unwrap().opacity,
             LoopKind::OpacityCycle(c) => if reduced { c.still } else { c.sample(wall) },
             LoopKind::Rotation => phase * core::f32::consts::TAU,
+            LoopKind::RotationSteps { steps } => {
+                let at = if reduced { 0.0 } else { stepped(self.phase(now), f64::from(steps)) / f64::from(steps) };
+                at as f32 * core::f32::consts::TAU
+            }
             LoopKind::Slide { .. } | LoopKind::SlideEased { .. } => 1.0,
             LoopKind::Opacity { low, high } => {
                 let triangle = if phase < 0.5 { phase * 2.0 } else { (1.0 - phase) * 2.0 };

@@ -1,10 +1,11 @@
 //! The "Controls/Motion/Loops & press offset" story: tactile `El::press_offset`, continuous
 //! `Sequence::repeating()` scale+opacity keyframes, and a finite 2× `LoopSpec::slide` shimmer
-//! via `El::loop_times(2)` that rests idle until replayed, and one-shot rows that rise into
-//! place with a turning star (`Beat::translate`, `Beat::rotate`).
+//! via `El::loop_times(2)` that rests idle until replayed, one-shot rows that rise into place
+//! with a turning star (`Beat::translate`, `Beat::rotate`), and a loader that turns in ten
+//! jumps a second (`LoopSpec::rotation_steps`) while the pulse runs.
 
 use rune::tok::{self, radius, type_};
-use rune::{Beat, Color, Curve, Cx, Easing, El, LoopSpec, Sequence, col, el, row, text};
+use rune::{Beat, Color, Curve, Cx, Easing, El, Icon, LoopSpec, Sequence, col, el, icon, row, text};
 
 const PULSE_BEATS: &[Beat] = &[
     Beat::new(0.0).opacity(0.35).scale(0.78),
@@ -22,6 +23,13 @@ const STAR_BEATS: &[Beat] = &[
     Beat::new(0.0).opacity(0.0).scale(0.6).rotate(-0.42),
     Beat::new(0.32).easing(Easing::EASE_OUT),
 ];
+/// A third of a ring, from 12 o'clock clockwise: the stepped loader.
+static LOADER_ARC: Icon = Icon {
+    name: "playground-loader-arc",
+    view: 16.0,
+    body: r#"<path d="M8 2A6 6 0 0 1 13.258 10.89" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>"#,
+};
+
 /// Rows the rise list holds before it stops adding.
 pub(crate) const MAX_ROWS: usize = 3;
 
@@ -69,6 +77,11 @@ pub(crate) fn view(s: &LoopsPressDemo, cx: &mut Cx<LoopsPressDemo>) -> El {
         dot
     }));
 
+    let mut loader = icon(&LOADER_ARC, 14.0).key("stepped-loader").color(accent);
+    if s.pulsing {
+        loader = loader.looping(LoopSpec::rotation_steps(1.0, 10));
+    }
+
     let pulse_toggle = row().key("toggle-pulse").h(28.0).px(12.0).center().radius(radius::SM)
         .fill(if s.pulsing { accent } else { t.control_track })
         .hover_fill(if s.pulsing { accent_hover } else { t.hover })
@@ -114,7 +127,7 @@ pub(crate) fn view(s: &LoopsPressDemo, cx: &mut Cx<LoopsPressDemo>) -> El {
             .child(row().gap(10.0).center_y().child(keycap_btn).child(tactile_btn)
                 .child(text(format!("presses {}", s.presses)).w(90.0).font(type_::LABEL).color(t.text_secondary).instant_changes()))
             .child(row().w_full().h(40.0).px(12.0).center_y().justify_between().radius(radius::MD).fill(t.card).border(1.0, t.card_border)
-                .child(row().gap(10.0).center_y().child(dots).child(text("Sequence::repeating()").font(type_::LABEL).color(t.text)))
+                .child(row().gap(10.0).center_y().child(dots).child(loader).child(text("Sequence::repeating()").font(type_::LABEL).color(t.text)))
                 .child(pulse_toggle))
             .child(row().w_full().gap(10.0).center_y().child(shimmer_pill).child(replay_btn))
             .child(row().w_full().gap(10.0).child(rise_rows).child(add_btn)),
