@@ -253,8 +253,9 @@ pub(crate) fn settle() {
     mac::finish_launch();
 }
 
+/// The image `bytes` hold, as AppKit reads it; `None` when they aren't one.
 #[cfg(target_os = "macos")]
-fn decode(bytes: &[u8]) -> Option<objc2::rc::Retained<objc2_app_kit::NSImage>> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<objc2::rc::Retained<objc2_app_kit::NSImage>> {
     use objc2::AnyThread;
     use objc2_app_kit::NSImage;
     use objc2_foundation::NSData;
