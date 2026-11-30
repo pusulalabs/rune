@@ -15,6 +15,7 @@ struct Harness {
     value_text: Option<String>,
     size: ControlSize,
     width: f32,
+    mixed: bool,
     events: Vec<(f32, bool)>,
     tx_calls: u32,
 }
@@ -32,6 +33,7 @@ impl Default for Harness {
             value_text: None,
             size: ControlSize::Regular,
             width: 180.0,
+            mixed: false,
             events: Vec::new(),
             tx_calls: 0,
         }
@@ -48,8 +50,14 @@ fn view(s: &Harness, cx: &mut Cx<Harness>) -> El {
         .control_size(s.size)
         .width(s.width)
         .disabled(s.disabled)
+        .mixed(s.mixed)
         .on_change_tx(|s: &mut Harness, v, done, tx| {
-            s.value = v;
+            // As an app over items that differ: a value it holds unmixes the slider, and a
+            // cancelled drag (NaN) leaves them as they were.
+            if !v.is_nan() {
+                s.value = v;
+                s.mixed = false;
+            }
             s.events.push((v, done));
             s.tx_calls += 1;
             let _ = tx;
@@ -817,4 +825,77 @@ fn fill_spans_columns_rows_fields_visible_labels_and_resizes_in_one_frame() {
     assert!((rtl_click.state.value - 25.0).abs() < 0.2, "RTL filled click at 25%: {}", rtl_click.state.value);
     let k_rtl = rect_in(&rtl_click, "knob");
     assert_near(k_rtl[0] + k_rtl[2] * 0.5, click_x, "RTL filled knob centers on clicked point");
+}
+
+fn has(rt: &Runtime<Harness>, key: &str) -> bool {
+    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
+}
+
+#[test]
+fn a_mixed_slider_draws_a_bare_rail_and_reports_bounds_without_a_number() {
+    let rt = mount(Harness { value: 30.0, range: 0.0..=100.0, mixed: true, value_text: Some("Mixed".into()), ..Default::default() });
+    assert!(has(&rt, "track"));
+    assert!(!has(&rt, "knob") && !has(&rt, "fill"), "no knob and no fill until the user acts");
+    let tree = rt.accessibility_tree();
+    let (_, node) = tree.nodes.iter().find(|(_, n)| n.role() == rune::accesskit::Role::Slider).expect("slider node");
+    assert_eq!(node.numeric_value(), None, "no single value to report");
+    assert_eq!((node.min_numeric_value(), node.max_numeric_value()), (Some(0.0), Some(100.0)));
+    assert_eq!(node.value(), Some("Mixed"));
+    assert!(node.supports_action(Action::Increment) && node.supports_action(Action::SetValue));
+}
+
+#[test]
+fn a_press_on_a_mixed_slider_starts_from_the_pointer() {
+    let mut rt = mount(Harness { value: 50.0, range: 0.0..=100.0, mixed: true, ..Default::default() });
+    let r = rect_of(&rt, "slider");
+    let y = r[1] + r[3] * 0.5;
+    // 4 pt right of where a knob at 50 would sit: a knob there would be grabbed, not moved.
+    let x = r[0] + 9.0 + 81.0 + 4.0;
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    let pressed = 100.0 * 85.0 / 162.0;
+    assert!((rt.state.value - pressed).abs() < 0.01, "the press sets the pointer's value: {}", rt.state.value);
+    assert_eq!(rt.state.events.last().map(|e| e.1), Some(false));
+    assert!(!rt.state.mixed && has(&rt, "knob"), "the knob shows once the app holds the value");
+    rt.pointer_move(x + 16.0, y);
+    rt.frame(1.0 / 60.0);
+    let moved = 100.0 * 101.0 / 162.0;
+    assert!((rt.state.value - moved).abs() < 0.01, "the drag follows the pointer with no grab offset: {}", rt.state.value);
+    rt.pointer_up(x + 16.0, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.events.iter().filter(|e| e.1).count(), 1);
+    assert!((rt.state.events.last().unwrap().0 - moved).abs() < 0.01);
+}
+
+#[test]
+fn the_first_key_on_a_mixed_slider_steps_from_the_given_value() {
+    let mut rt = mount(Harness { value: 40.0, range: 0.0..=100.0, step: 10.0, mixed: true, ..Default::default() });
+    rt.update(|_, tx| tx.focus("slider", true));
+    rt.frame(0.0);
+    press_key(&mut rt, Key::Right);
+    assert_eq!(rt.state.events, [(50.0, true)]);
+    assert!(!rt.state.mixed);
+
+    let mut end = mount(Harness { value: 40.0, range: 0.0..=100.0, step: 10.0, mixed: true, ..Default::default() });
+    end.update(|_, tx| tx.focus("slider", true));
+    end.frame(0.0);
+    press_key(&mut end, Key::Home);
+    assert_eq!(end.state.events, [(0.0, true)]);
+}
+
+#[test]
+fn a_cancelled_drag_on_a_mixed_slider_reports_nan_and_stays_mixed() {
+    let mut rt = mount(Harness { value: 50.0, range: 0.0..=100.0, mixed: true, ..Default::default() });
+    let r = rect_of(&rt, "slider");
+    let y = r[1] + r[3] * 0.5;
+    rt.pointer_down(r[0] + 30.0, y);
+    rt.pointer_move(r[0] + 60.0, y);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.mixed);
+    // The app goes back to showing its items as they are.
+    rt.update(|s, _| s.mixed = true);
+    press_key(&mut rt, Key::Escape);
+    let last = rt.state.events.last().copied().unwrap();
+    assert!(last.0.is_nan() && last.1, "a cancel chooses nothing: {last:?}");
+    assert!(rt.state.mixed && !has(&rt, "knob"));
 }
