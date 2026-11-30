@@ -163,6 +163,7 @@ fn install_webgl2_callbacks(
                 lost(format!("uncaptured GPU error ({kind}): {message}, on WebGL2"));
             }
         }
+        crate::render::uncaptured::report(&crate::render::uncaptured::GpuError::of(&error));
     }));
     device.set_device_lost_callback(move |reason, message| {
         gpu_lost.store(true, Ordering::Release);
@@ -199,6 +200,7 @@ pub(super) fn watch(
                         lost(format!("uncaptured GPU error ({kind}): {message}, on {adapter}"));
                     }
                 }
+                crate::render::uncaptured::report(&crate::render::uncaptured::GpuError::web(&kind, message));
             })
         };
         let on_lost = Closure::once_into_js(move |reason: String, message: String| {
