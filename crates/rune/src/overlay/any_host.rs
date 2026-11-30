@@ -620,7 +620,9 @@ impl AnyHost for OverlayHost {
                 }
                 let pressed = state.is_pressed();
                 if pressed {
-                    core.control_click = cfg!(target_os = "macos") && core.mods.control_key();
+                    // A control-click is a secondary press, unless what is under it presses.
+                    core.control_click = cfg!(target_os = "macos") && core.mods.control_key()
+                        && !app.rt().pointer().is_some_and(|(x, y)| app.rt().control_click_presses(x, y));
                 }
                 if core.control_click {
                     if !pressed { core.control_click = false; }
