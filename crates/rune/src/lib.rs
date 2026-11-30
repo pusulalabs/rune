@@ -256,6 +256,7 @@ pub use live::Tween;
 pub use memo::memo;
 pub use memo::region;
 pub use memo::region_with;
+pub use native_menu::AboutPanel;
 pub use native_menu::MenuError;
 pub use native_menu::MenuItem;
 pub use native_surface::NativeSurface;
