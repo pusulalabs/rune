@@ -22,6 +22,7 @@ mod offscreen;
 mod outlines;
 mod pass;
 mod pipelines;
+mod raise_limits;
 mod renderer_kind;
 // The kept frame it checks exists on every desktop target (`damaged`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -173,6 +174,7 @@ pub use offscreen::OFFSCREEN_FORMAT;
 pub use offscreen::OFFSCREEN_FORMAT_LINEAR;
 pub use offscreen::Offscreen;
 pub use offscreen::write_png;
+pub use raise_limits::raise_gpu_limits;
 pub use rune_core::Blend;
 pub use warmup::shutdown_gpu;
 pub use warmup::warm_gpu;
