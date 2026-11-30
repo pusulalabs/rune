@@ -5,8 +5,9 @@
 //! window's controls over the app's: AppKit's traffic lights at the leading edge on macOS, and
 //! the minimize, maximize and close buttons at the trailing edge on Windows, which Rune draws
 //! as elements over the view. On Linux, where the Wayland compositor draws no frame of its own
-//! (GNOME), Rune draws the buttons the desktop's button layout names, and the window resizes from
-//! a band inside its edges (`linux`). The app keeps clear of [`ChromeInsets`] and marks the parts
+//! (GNOME) or the app asks to draw the whole frame (`Titlebar::own_frame`), Rune draws the buttons
+//! the desktop's button layout names, and the window resizes from a band inside its edges
+//! (`linux`). The app keeps clear of [`ChromeInsets`] and marks the parts
 //! that move the window with `.window_drag()`; hit targets inside them keep their presses.
 
 use crate::Chrome;
@@ -33,10 +34,14 @@ pub(crate) use caption::{BUTTONS_KEY, EDGES_KEY, FRAME_KEY, frame};
 ///   alone; a layout on the left puts them there) as round buttons in the band, and the window
 ///   resizes from a band just inside its edges. `.window_drag()` regions move it, maximize it on
 ///   a double click and open the compositor's window menu on a right click. The window has no
-///   shadow and square corners. `RUNE_LINUX_FRAME=0` keeps winit's frame, and `=1` draws Rune's
-///   under any Wayland compositor.
-/// - **Elsewhere** (X11, and Wayland compositors that draw the frame themselves: KDE, Sway,
-///   Hyprland): the native frame stays and [`ChromeInsets`] is zero.
+///   shadow and square corners.
+/// - **Linux elsewhere** (X11, and Wayland compositors that draw the frame themselves: KDE, Sway,
+///   Hyprland): the native frame stays and [`ChromeInsets`] is zero, unless the app asks to draw
+///   the whole frame ([`Self::own_frame`]): then the window opens without the native frame and
+///   gets the frame described for GNOME.
+///
+/// `RUNE_LINUX_FRAME=0` keeps the native frame on Linux whatever the app asks, and `=1` draws
+/// Rune's under any Wayland compositor and on X11.
 ///
 /// `Cx::titlebar_height` changes the height while the app runs, as a UI zoom does, and
 /// `Cx::set_titlebar` the whole titlebar, as a switch between layouts does. A borderless window
@@ -46,6 +51,7 @@ pub struct Titlebar {
     height: f32,
     traffic_lights: Option<(f32, f32)>,
     controls: bool,
+    own_frame: bool,
 }
 
 impl Titlebar {
@@ -53,7 +59,7 @@ impl Titlebar {
     pub const CAPTION_BUTTON_WIDTH: f32 = 46.0;
 
     pub const fn new(height: f32) -> Self {
-        Self { height, traffic_lights: None, controls: true }
+        Self { height, traffic_lights: None, controls: true, own_frame: false }
     }
 
     /// macOS: the close button's top-left, in points from the window's top-left, for this
@@ -76,6 +82,25 @@ impl Titlebar {
     pub const fn controls(mut self, shown: bool) -> Self {
         self.controls = shown;
         self
+    }
+
+    /// Linux: the app draws the whole window frame. The window opens without the native frame
+    /// under every compositor and on X11, and gets the frame Rune draws where a Wayland compositor
+    /// draws none: the caption buttons ([`Self::controls`]) over the titlebar, resize edges inside
+    /// the window's sides, and `.window_drag()` regions that move it, maximize it on a double
+    /// click and open the window manager's menu on a right click. Defaults to `false`, which
+    /// keeps the native frame where the compositor or X11 window manager draws one. Rune reads it
+    /// from `App::titlebar` or `WindowSpec::titlebar` when it makes the window; `Cx::set_titlebar`
+    /// doesn't move an open window between frames. No effect on macOS and Windows, where a
+    /// titlebar always replaces the native one.
+    pub const fn own_frame(mut self, own: bool) -> Self {
+        self.own_frame = own;
+        self
+    }
+
+    /// Whether the app draws the whole window frame on Linux ([`Self::own_frame`]).
+    pub const fn has_own_frame(&self) -> bool {
+        self.own_frame
     }
 
     pub fn height(&self) -> f32 {
@@ -161,6 +186,17 @@ mod set_tests {
     }
 
     #[test]
+    fn own_frame_defaults_false_and_leaves_the_rest_alone() {
+        let base = Titlebar::new(36.0).controls(false).traffic_lights(14.0, 15.0);
+        assert!(!base.has_own_frame());
+        let own = base.own_frame(true);
+        assert!(own.has_own_frame());
+        assert_eq!(own.own_frame(false), base);
+        assert_eq!((own.height(), own.has_controls(), own.traffic_lights_origin()), (36.0, false, Some((14.0, 15.0))));
+        assert!(TitlebarSet { titlebar: None, height: Some(44.0) }.over(own).has_own_frame(), "a new height keeps it");
+    }
+
+    #[test]
     fn controls_builder_defaults_true_and_is_tracked_by_titlebar_set() {
         let base = Titlebar::new(36.0);
         assert!(base.has_controls());
@@ -196,7 +232,8 @@ pub struct ChromeInsets {
     pub trailing: f32,
     /// The titlebar's height as the window draws it: [`Titlebar::height`] where Rune replaced
     /// the native titlebar, 0 where the native frame stays (no `App::titlebar`, X11 and Wayland
-    /// compositors that draw the frame themselves, a borderless window).
+    /// compositors that draw the frame themselves unless [`Titlebar::own_frame`], a borderless
+    /// window).
     pub height: f32,
 }
 
