@@ -81,6 +81,9 @@ fn outcome(operation: NSDragOperation) -> DragOutcome {
     if operation.contains(NSDragOperation::Copy) { DragOutcome::Copied }
     else if operation.intersects(NSDragOperation::Move | NSDragOperation::Delete | NSDragOperation::Generic) { DragOutcome::Moved }
     else if operation.contains(NSDragOperation::Link) { DragOutcome::Linked }
+    // `draggingSession:endedAtPoint:operation:` ends an Escape and a release where nothing
+    // took the drop alike, with no operation, and AppKit gives the source no other word of
+    // which it was.
     else { DragOutcome::Cancelled }
 }
 

@@ -163,11 +163,12 @@ fn session(p: &Pending) -> Option<DragOutcome> {
         }
         let within_app = item.drops_within_app();
         if !within_app { crate::platform::win32::drop_target::mute(true); }
-        let source: IDropSource = Source.into();
+        let escaped = std::rc::Rc::new(Cell::new(false));
+        let source: IDropSource = Source { escaped: escaped.clone() }.into();
         let mut effect = DROPEFFECT_NONE;
         let result = DoDragDrop(&data, &source, effects(item), &mut effect);
         if !within_app { crate::platform::win32::drop_target::mute(false); }
-        Some(if result == DRAGDROP_S_DROP { outcome(effect) } else { DragOutcome::Cancelled })
+        Some(ended(result, effect, escaped.get()))
     }
 }
 
@@ -338,11 +339,20 @@ fn effects(item: &DragItem) -> DROPEFFECT {
         .into_iter().filter(|&(op, _)| item.offers(op)).fold(DROPEFFECT_NONE, |m, (_, e)| m | e)
 }
 
+/// How `DoDragDrop` ended. `DRAGDROP_S_CANCEL` comes from [`Source`] on Escape, and from OLE
+/// itself when the button comes up where no target takes the drop; a dropped `DROPEFFECT_NONE`
+/// is a target that turned the drop down. Any other result is a session that failed.
+fn ended(result: HRESULT, effect: DROPEFFECT, escaped: bool) -> DragOutcome {
+    if result == DRAGDROP_S_DROP { outcome(effect) }
+    else if result == DRAGDROP_S_CANCEL { if escaped { DragOutcome::Escaped } else { DragOutcome::NotAccepted } }
+    else { DragOutcome::Cancelled }
+}
+
 fn outcome(effect: DROPEFFECT) -> DragOutcome {
     if effect.0 & DROPEFFECT_COPY.0 != 0 { DragOutcome::Copied }
     else if effect.0 & DROPEFFECT_MOVE.0 != 0 { DragOutcome::Moved }
     else if effect.0 & DROPEFFECT_LINK.0 != 0 { DragOutcome::Linked }
-    else { DragOutcome::Cancelled }
+    else { DragOutcome::NotAccepted }
 }
 
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
@@ -352,11 +362,18 @@ fn native(path: &std::path::Path) -> String { path_text(path).replace('/', "\\")
 
 /// Ends the drag when the left button comes up, cancels it on Escape; the system's cursors.
 #[implement(IDropSource)]
-struct Source;
+struct Source {
+    /// Set when Escape cancelled the drag, which `DoDragDrop` reports as it reports a release
+    /// over nothing.
+    escaped: std::rc::Rc<Cell<bool>>,
+}
 
 impl IDropSource_Impl for Source_Impl {
     fn QueryContinueDrag(&self, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
-        if escape.as_bool() { return DRAGDROP_S_CANCEL; }
+        if escape.as_bool() {
+            self.escaped.set(true);
+            return DRAGDROP_S_CANCEL;
+        }
         if keys.0 & MK_LBUTTON.0 == 0 { return DRAGDROP_S_DROP; }
         S_OK
     }
@@ -369,6 +386,31 @@ mod tests {
     use super::*;
     use windows::Win32::System::Com::DATADIR_GET;
     use windows::Win32::System::Ole::ReleaseStgMedium;
+
+    /// OLE ends both an Escape and a release where nothing takes the drop with
+    /// `DRAGDROP_S_CANCEL`; only the drop source saw which.
+    #[test]
+    fn escape_is_told_apart_from_a_release_where_nothing_took_the_drop() {
+        assert_eq!(ended(DRAGDROP_S_CANCEL, DROPEFFECT_NONE, true), DragOutcome::Escaped);
+        assert_eq!(ended(DRAGDROP_S_CANCEL, DROPEFFECT_NONE, false), DragOutcome::NotAccepted);
+        assert_eq!(ended(DRAGDROP_S_DROP, DROPEFFECT_NONE, false), DragOutcome::NotAccepted, "a target turned the drop down");
+        assert_eq!(ended(DRAGDROP_S_DROP, DROPEFFECT_COPY, false), DragOutcome::Copied);
+        assert_eq!(ended(DRAGDROP_S_DROP, DROPEFFECT_MOVE, false), DragOutcome::Moved);
+        assert_eq!(ended(windows::Win32::Foundation::E_UNEXPECTED, DROPEFFECT_NONE, false), DragOutcome::Cancelled, "a failed session says nothing of the user");
+    }
+
+    #[test]
+    fn the_drop_source_remembers_that_escape_cancelled_the_drag() {
+        let escaped = std::rc::Rc::new(Cell::new(false));
+        let source: IDropSource = Source { escaped: escaped.clone() }.into();
+        // SAFETY: calls into a drop source this thread made; it holds no OLE state.
+        let ask = |escape: bool, keys: MODIFIERKEYS_FLAGS| unsafe { source.QueryContinueDrag(escape, keys) };
+        assert_eq!(ask(false, MK_LBUTTON), S_OK, "held: the drag goes on");
+        assert_eq!(ask(false, MODIFIERKEYS_FLAGS(0)), DRAGDROP_S_DROP, "released: it drops");
+        assert!(!escaped.get());
+        assert_eq!(ask(true, MK_LBUTTON), DRAGDROP_S_CANCEL);
+        assert!(escaped.get(), "Escape cancelled it");
+    }
 
     #[test]
     fn format_cache_reuses_entries_and_caps_at_256() {

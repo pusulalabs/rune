@@ -253,7 +253,9 @@ fn compositor_event_order_variants_and_escape_after_hover_send_behave_per_protoc
     let end_fx = step(&mut state, Event::Finished { drag_id: 20 });
     assert!(end_fx.contains(&Effect::Complete { drag_id: 20, outcome: DragOutcome::Copied }));
 
-    // 2. v3 hover-time Send followed by Escape/Cancelled MUST deliver Cancelled (not Copied).
+    // 2. v3 hover-time Send followed by Escape/Cancelled MUST deliver Cancelled (not Copied):
+    //    without `dnd_drop_performed` the compositor's `cancelled` doesn't say whether the user
+    //    pressed Escape or let go over nothing.
     let _ = step(&mut state, Event::Start {
         drag_id: 21, seat: 1, origin_surface: 1, serial: 2, version: 3,
         within_app: false, offers: offers.clone(), actions_mask: DND_ACTION_COPY, with_icon: false,
@@ -263,7 +265,9 @@ fn compositor_event_order_variants_and_escape_after_hover_send_behave_per_protoc
     let cancel_fx = step(&mut state, Event::Cancelled { drag_id: 21 });
     assert!(cancel_fx.contains(&Effect::Complete { drag_id: 21, outcome: DragOutcome::Cancelled }));
 
-    // 3. v3 DropPerformed followed by target refusing (Cancelled instead of Finished) -> Cancelled.
+    // 3. v3 DropPerformed followed by target refusing (Cancelled instead of Finished): the user
+    //    let go over a target and it took nothing, so the drop wasn't accepted rather than
+    //    cancelled with Escape.
     let _ = step(&mut state, Event::Start {
         drag_id: 22, seat: 1, origin_surface: 1, serial: 3, version: 3,
         within_app: false, offers, actions_mask: DND_ACTION_COPY, with_icon: false,
@@ -271,7 +275,7 @@ fn compositor_event_order_variants_and_escape_after_hover_send_behave_per_protoc
     let _ = step(&mut state, Event::Action { drag_id: 22, mask: DND_ACTION_COPY });
     let _ = step(&mut state, Event::DropPerformed { drag_id: 22 });
     let drop_cancel_fx = step(&mut state, Event::Cancelled { drag_id: 22 });
-    assert!(drop_cancel_fx.contains(&Effect::Complete { drag_id: 22, outcome: DragOutcome::Cancelled }));
+    assert!(drop_cancel_fx.contains(&Effect::Complete { drag_id: 22, outcome: DragOutcome::NotAccepted }));
     assert_eq!(state, State::Idle);
 }
 

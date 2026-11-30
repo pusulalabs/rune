@@ -7,7 +7,8 @@
 //! and [`crate::El::on_drag_end`] bracket the session, so the app can style the source while
 //! it's dragged; [`DragOutcome`] says how the drop ended. Rune windows take no drops from their
 //! own app's drags unless [`DragItem::within_app`] says so, so a drag let go over the app ends
-//! [`DragOutcome::Cancelled`] and the image slides back.
+//! without a drop ([`DragOutcome::NotAccepted`], or [`DragOutcome::Cancelled`] where the
+//! platform doesn't say why) and the image slides back.
 //!
 //! macOS runs the session with `NSDraggingSource`, Windows with OLE's `DoDragDrop` and the shell's
 //! drag image (`windows`), and Wayland with `wl_data_source` sharing `platform::wayland::drop`'s
@@ -540,7 +541,20 @@ pub enum DragOutcome {
     Moved,
     /// The target made a link or alias to the files.
     Linked,
-    /// Dropped nowhere that accepted it, or cancelled with Escape.
+    /// The user let go where nothing took the drop: over no window, over one that takes no
+    /// such data (the app's own, unless [`DragItem::within_app`]), or over a target that turned
+    /// it down. Windows always tells this apart from [`DragOutcome::Escaped`]; Wayland only
+    /// when a target was under the pointer as it was let go and then refused the drop (see
+    /// [`DragOutcome::Cancelled`]).
+    NotAccepted,
+    /// The user pressed Escape. Only Windows reports it (the drag source sees the key).
+    Escaped,
+    /// Ended without a drop, and the platform doesn't say whether the user let go where
+    /// nothing took it or pressed Escape: macOS always (AppKit ends both with
+    /// `NSDragOperationNone`), Wayland whenever no target was under the pointer as it was let
+    /// go (the compositor sends `wl_data_source.cancelled` for both). Also a drag that never
+    /// started or that Rune ended itself: its window closed, the display went away, or another
+    /// drag replaced it.
     Cancelled,
 }
 
