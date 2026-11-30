@@ -1,4 +1,4 @@
-use super::{by_display, by_name, by_pci, dev_numbers, driver_name, pci_address, pci_ids, power_rank, shows};
+use super::{Reason, by_display, by_name, by_pci, dev_numbers, driver_name, pci_address, pci_ids, power_rank, requested_power, shows};
 use std::path::Path;
 
 fn adapter(name: &str, backend: wgpu::Backend, pci: &str) -> wgpu::AdapterInfo {
@@ -180,4 +180,15 @@ fn skip_test_without_gpu_skips_only_missing_adapter_when_opted_in() {
         let panicked = std::panic::catch_unwind(|| crate::skip_test_without_gpu_with(true, error));
         assert!(panicked.is_err(), "real GPU error must not be skipped even with opt-in: {error}");
     }
+}
+
+/// The app's power class goes before the compositor's and the displays' GPUs, and
+/// `WGPU_POWER_PREF` before the app's; with neither, the pick goes on by where the window shows.
+#[test]
+fn the_environment_then_the_app_name_the_power_class() {
+    use wgpu::PowerPreference::{HighPerformance, LowPower};
+    assert_eq!(requested_power(None, None), None);
+    assert_eq!(requested_power(None, Some(HighPerformance)), Some((HighPerformance, Reason::App(HighPerformance))));
+    assert_eq!(requested_power(Some(LowPower), Some(HighPerformance)), Some((LowPower, Reason::EnvPower)));
+    assert_eq!(requested_power(Some(HighPerformance), None), Some((HighPerformance, Reason::EnvPower)));
 }
