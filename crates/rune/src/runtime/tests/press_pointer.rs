@@ -31,7 +31,7 @@ fn press_cursor_is_off_by_default_and_handles_precedence_disabled_and_text_field
                 el().key("aria-disabled-press").size(200.0, 30.0).aria_disabled(true).on_press(|_: &mut State| {}),
             )
             .child(
-                el().key("disabled-explicit").size(200.0, 30.0).disabled(true).cursor(Cursor::NotAllowed).on_press(|_: &mut State| {}),
+                el().key("disabled-explicit").size(200.0, 30.0).disabled(true).cursor(Cursor::Help).on_press(|_: &mut State| {}),
             )
             .child(
                 el().key("card").size(200.0, 30.0).on_press(|_: &mut State| {})
@@ -79,10 +79,10 @@ fn press_cursor_is_off_by_default_and_handles_precedence_disabled_and_text_field
     assert_eq!(at(&mut rt, "explicit"), Cursor::Crosshair, "explicit .cursor() wins over press_cursor");
     assert_eq!(at(&mut rt, "in-grab"), Cursor::Pointer, "press_cursor wins over inherited ancestor Grab");
     assert_eq!(at(&mut rt, "plain-in-grab"), Cursor::Grab, "non-pressable child still inherits Grab");
-    assert_eq!(at(&mut rt, "disabled-press"), Cursor::Default, "disabled(true) keeps default arrow");
-    assert_eq!(at(&mut rt, "aria-disabled-press"), Cursor::Default, "aria_disabled(true) keeps default arrow");
-    assert_eq!(at(&mut rt, "disabled-explicit"), Cursor::NotAllowed, "explicit cursor on disabled still wins");
-    assert_eq!(at(&mut rt, "disabled-child-btn"), Cursor::Default, "disabled button inside pressable card does not inherit press_cursor");
+    assert_eq!(at(&mut rt, "disabled-press"), Cursor::NotAllowed, "disabled(true) shows not-allowed, not press_cursor");
+    assert_eq!(at(&mut rt, "aria-disabled-press"), Cursor::NotAllowed, "aria_disabled(true) shows not-allowed, not press_cursor");
+    assert_eq!(at(&mut rt, "disabled-explicit"), Cursor::Help, "explicit cursor on disabled still wins");
+    assert_eq!(at(&mut rt, "disabled-child-btn"), Cursor::NotAllowed, "disabled button inside pressable card does not inherit press_cursor");
     assert_eq!(at(&mut rt, "field"), Cursor::Text, "text_input keeps I-beam");
     assert_eq!(at(&mut rt, "sel"), Cursor::Text, "selectable text keeps I-beam");
     assert_eq!(at(&mut rt, "plain"), Cursor::Default, "plain element stays default");

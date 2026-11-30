@@ -63,6 +63,8 @@ pub(crate) struct FocusSpec {
     pub hover_below: bool,
     /// [`crate::El::wheel_dismiss_below`].
     pub wheel_dismiss: bool,
+    /// [`crate::El::no_disabled_cursor`].
+    pub no_disabled_cursor: bool,
     /// `on_set_value`: a range control's absolute value from assistive technology.
     pub set_value: Option<SetValueFn>,
     /// `on_step`: a slider's arrow and page keys.
@@ -113,6 +115,7 @@ impl crate::cold::Empty for FocusSpec {
         below: false,
         hover_below: false,
         wheel_dismiss: false,
+        no_disabled_cursor: false,
         set_value: None,
         step: None,
         step_limit: None,
@@ -558,6 +561,23 @@ impl El {
     /// callback leaves this layer mounted or opens a new modal, the reposted wheel is dropped.
     pub fn wheel_dismiss_below(mut self, enabled: bool) -> Self {
         self.cold_mut().focus.wheel_dismiss = enabled;
+        self
+    }
+    /// While disabled ([`El::disabled`], [`El::aria_disabled`], or inside a disabled element),
+    /// this control keeps the cursor of what it sits in instead of showing
+    /// [`Cursor::NotAllowed`](crate::Cursor::NotAllowed), and isn't a hit target for that cursor
+    /// alone: for a disabled control drawn inside a larger pressable area, such as a checkbox in
+    /// a row whose press does something of its own, where the area's cursor should show.
+    ///
+    /// ```
+    /// # use rune::{Cursor, el, row};
+    /// let _ = row()
+    ///     .cursor(Cursor::Pointer)
+    ///     .on_press(|_: &mut ()| {})
+    ///     .child(el().role("checkbox").disabled(true).no_disabled_cursor());
+    /// ```
+    pub fn no_disabled_cursor(mut self) -> Self {
+        self.cold_mut().focus.no_disabled_cursor = true;
         self
     }
     /// The control a [`El::modal`] focuses when it opens, as HTML's `autofocus` attribute in a
