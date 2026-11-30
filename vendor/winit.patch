@@ -5215,3 +5215,224 @@ index 6b4488b58..c4aa8c1bd 100644
          mods
      }
  
+diff --git a/src/platform_impl/linux/wayland/seat/mod.rs b/src/platform_impl/linux/wayland/seat/mod.rs
+index 1ecf2dbd5..1a2e2c370 100644
+--- a/src/platform_impl/linux/wayland/seat/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/mod.rs
+@@ -25,7 +25,7 @@ mod text_input;
+ mod touch;
+ 
+ pub use pointer::relative_pointer::RelativePointerState;
+-pub use pointer::{PointerConstraintsState, WinitPointerData, WinitPointerDataExt};
++pub use pointer::{PointerConstraintsState, PointerWarpState, WinitPointerData, WinitPointerDataExt};
+ pub use text_input::{TextInputState, ZwpTextInputV3Ext};
+ 
+ use keyboard::{KeyboardData, KeyboardState};
+diff --git a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+index 88a3e5b40..cf5fd0067 100644
+--- a/src/platform_impl/linux/wayland/seat/pointer/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+@@ -16,6 +16,7 @@ use sctk::reexports::protocols::wp::pointer_constraints::zv1::client::zwp_locked
+ use sctk::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::WpCursorShapeDeviceV1;
+ use sctk::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1;
+ use sctk::reexports::protocols::wp::pointer_constraints::zv1::client::zwp_pointer_constraints_v1::{Lifetime, ZwpPointerConstraintsV1};
++use sctk::reexports::protocols::wp::pointer_warp::v1::client::wp_pointer_warp_v1::WpPointerWarpV1;
+ use sctk::reexports::client::globals::{BindError, GlobalList};
+ use sctk::reexports::csd_frame::FrameClick;
+ use sctk::reexports::protocols::wp::viewporter::client::wp_viewport::WpViewport;
+@@ -477,6 +478,41 @@ impl Dispatch<ZwpConfinedPointerV1, GlobalData, WinitState> for PointerConstrain
+     }
+ }
+ 
++/// Moves the pointer within a surface it is over (`wp_pointer_warp_v1`).
++pub struct PointerWarpState {
++    pointer_warp: WpPointerWarpV1,
++}
++
++impl PointerWarpState {
++    pub fn new(
++        globals: &GlobalList,
++        queue_handle: &QueueHandle<WinitState>,
++    ) -> Result<Self, BindError> {
++        let pointer_warp = globals.bind(queue_handle, 1..=1, GlobalData)?;
++        Ok(Self { pointer_warp })
++    }
++}
++
++impl Deref for PointerWarpState {
++    type Target = WpPointerWarpV1;
++
++    fn deref(&self) -> &Self::Target {
++        &self.pointer_warp
++    }
++}
++
++impl Dispatch<WpPointerWarpV1, GlobalData, WinitState> for PointerWarpState {
++    fn event(
++        _state: &mut WinitState,
++        _proxy: &WpPointerWarpV1,
++        _event: <WpPointerWarpV1 as wayland_client::Proxy>::Event,
++        _data: &GlobalData,
++        _conn: &Connection,
++        _qhandle: &QueueHandle<WinitState>,
++    ) {
++    }
++}
++
+ impl Dispatch<WpCursorShapeDeviceV1, GlobalData, WinitState> for SeatState {
+     fn event(
+         _: &mut WinitState,
+@@ -509,3 +545,4 @@ delegate_dispatch!(WinitState: [ WpCursorShapeDeviceV1: GlobalData] => SeatState
+ delegate_dispatch!(WinitState: [ZwpPointerConstraintsV1: GlobalData] => PointerConstraintsState);
+ delegate_dispatch!(WinitState: [ZwpLockedPointerV1: GlobalData] => PointerConstraintsState);
+ delegate_dispatch!(WinitState: [ZwpConfinedPointerV1: GlobalData] => PointerConstraintsState);
++delegate_dispatch!(WinitState: [WpPointerWarpV1: GlobalData] => PointerWarpState);
+diff --git a/src/platform_impl/linux/wayland/state.rs b/src/platform_impl/linux/wayland/state.rs
+index 33d49f099..822011469 100644
+--- a/src/platform_impl/linux/wayland/state.rs
++++ b/src/platform_impl/linux/wayland/state.rs
+@@ -26,8 +26,8 @@ use sctk::subcompositor::SubcompositorState;
+ use crate::platform_impl::wayland::event_loop::sink::EventSink;
+ use crate::platform_impl::wayland::output::MonitorHandle;
+ use crate::platform_impl::wayland::seat::{
+-    PointerConstraintsState, RelativePointerState, TextInputState, WinitPointerData,
+-    WinitPointerDataExt, WinitSeatState,
++    PointerConstraintsState, PointerWarpState, RelativePointerState, TextInputState,
++    WinitPointerData, WinitPointerDataExt, WinitSeatState,
+ };
+ use crate::platform_impl::wayland::types::kwin_blur::KWinBlurManager;
+ use crate::platform_impl::wayland::types::wp_fractional_scaling::FractionalScalingManager;
+@@ -104,6 +104,9 @@ pub struct WinitState {
+     /// Pointer constraints to handle pointer locking and confining.
+     pub pointer_constraints: Option<Arc<PointerConstraintsState>>,
+ 
++    /// Pointer warp to move the pointer without locking it.
++    pub pointer_warp: Option<Arc<PointerWarpState>>,
++
+     /// Viewporter state on the given window.
+     pub viewporter_state: Option<ViewporterState>,
+ 
+@@ -212,6 +215,7 @@ impl WinitState {
+             pointer_constraints: PointerConstraintsState::new(globals, queue_handle)
+                 .map(Arc::new)
+                 .ok(),
++            pointer_warp: PointerWarpState::new(globals, queue_handle).map(Arc::new).ok(),
+             pointer_surfaces: Default::default(),
+ 
+             monitors: Arc::new(Mutex::new(monitors)),
+diff --git a/src/platform_impl/linux/wayland/window/state.rs b/src/platform_impl/linux/wayland/window/state.rs
+index 6714852de..163432d29 100644
+--- a/src/platform_impl/linux/wayland/window/state.rs
++++ b/src/platform_impl/linux/wayland/window/state.rs
+@@ -43,7 +43,8 @@ use crate::platform_impl::{PlatformCustomCursor, PlatformIcon, WindowId};
+ use crate::window::{CursorGrabMode, CursorIcon, ImePurpose, ResizeDirection, Theme};
+ 
+ use crate::platform_impl::wayland::seat::{
+-    PointerConstraintsState, WinitPointerData, WinitPointerDataExt, ZwpTextInputV3Ext,
++    PointerConstraintsState, PointerWarpState, WinitPointerData, WinitPointerDataExt,
++    ZwpTextInputV3Ext,
+ };
+ use crate::platform_impl::wayland::state::{WindowCompositorUpdate, WinitState};
+ 
+@@ -89,6 +90,9 @@ pub struct WindowState {
+     /// Pointer constraints to lock/confine pointer.
+     pub pointer_constraints: Option<Arc<PointerConstraintsState>>,
+ 
++    /// Pointer warp to move the pointer without locking it.
++    pub pointer_warp: Option<Arc<PointerWarpState>>,
++
+     /// Queue handle.
+     pub queue_handle: QueueHandle<WinitState>,
+ 
+@@ -186,6 +190,7 @@ impl WindowState {
+     ) -> Self {
+         let compositor = winit_state.compositor_state.clone();
+         let pointer_constraints = winit_state.pointer_constraints.clone();
++        let pointer_warp = winit_state.pointer_warp.clone();
+         let viewport = winit_state
+             .viewporter_state
+             .as_ref()
+@@ -221,6 +226,7 @@ impl WindowState {
+             min_inner_size: MIN_WINDOW_SIZE,
+             resize_increments: None,
+             pointer_constraints,
++            pointer_warp,
+             pointers: Default::default(),
+             active_touches: ActiveTouches::default(),
+             queue_handle: queue_handle.clone(),
+@@ -1046,6 +1052,12 @@ impl WindowState {
+ 
+     /// Set the position of the cursor.
+     pub fn set_cursor_position(&self, position: LogicalPosition<f64>) -> Result<(), ExternalError> {
++        if let Some(pointer_warp) = self.pointer_warp.as_ref() {
++            if self.cursor_grab_mode.current_grab_mode != CursorGrabMode::Locked {
++                return self.warp_pointer(pointer_warp, position);
++            }
++        }
++
+         if self.pointer_constraints.is_none() {
+             return Err(ExternalError::NotSupported(NotSupportedError::new()));
+         }
+@@ -1064,6 +1076,45 @@ impl WindowState {
+         Ok(())
+     }
+ 
++    /// Asks the compositor to move every pointer over the window to `position`
++    /// (`wp_pointer_warp_v1`), as the locked position hint applies to every seat's pointer: the
++    /// request names no seat. The compositor only honors a warp for a pointer over the surface to
++    /// a position inside it, so either missing is an error here rather than a request that does
++    /// nothing; the compositor may still decline one, which the protocol doesn't report.
++    fn warp_pointer(
++        &self,
++        pointer_warp: &PointerWarpState,
++        position: LogicalPosition<f64>,
++    ) -> Result<(), ExternalError> {
++        let size = self.inner_size();
++        let inside = (0.0..f64::from(size.width)).contains(&position.x)
++            && (0.0..f64::from(size.height)).contains(&position.y);
++        if !inside {
++            return Err(ExternalError::Os(os_error!(crate::platform_impl::OsError::Misc(
++                "the cursor can only be moved to a position inside the window."
++            ))));
++        }
++        let surface = self.window.wl_surface();
++        let mut warped = false;
++        self.apply_on_pointer(|pointer, data| {
++            pointer_warp.warp_pointer(
++                surface,
++                pointer.pointer(),
++                position.x,
++                position.y,
++                data.latest_enter_serial(),
++            );
++            warped = true;
++        });
++        if warped {
++            Ok(())
++        } else {
++            Err(ExternalError::Os(os_error!(crate::platform_impl::OsError::Misc(
++                "the cursor can only be moved while it is over the window."
++            ))))
++        }
++    }
++
+     /// Set the visibility state of the cursor.
+     pub fn set_cursor_visible(&mut self, cursor_visible: bool) {
+         self.cursor_visible = cursor_visible;
+diff --git a/src/window.rs b/src/window.rs
+index e0158eff5..ae876e154 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1451,7 +1451,11 @@ impl Window {
+     ///
+     /// ## Platform-specific
+     ///
+-    /// - **Wayland**: Cursor must be in [`CursorGrabMode::Locked`].
++    /// - **Wayland**: Warps every pointer over the window with `wp_pointer_warp_v1` when the
++    ///   compositor offers it and the cursor is not in [`CursorGrabMode::Locked`]; an error when
++    ///   no pointer is over the window or the position is outside it, which the compositor would
++    ///   ignore. The compositor may still decline the warp without saying. Otherwise the cursor
++    ///   must be in [`CursorGrabMode::Locked`].
+     /// - **iOS / Android / Web / Orbital:** Always returns an [`ExternalError::NotSupported`].
+     #[inline]
+     pub fn set_cursor_position<P: Into<Position>>(&self, position: P) -> Result<(), ExternalError> {
