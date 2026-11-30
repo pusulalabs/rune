@@ -284,7 +284,7 @@ impl Gpu {
         let adapter_limits = adapter.limits();
         // A compositor that asks for immediates (`Compositor::features`) gets all the adapter has.
         let max_immediate_size = if required_features.contains(wgpu::Features::IMMEDIATES) { adapter_limits.max_immediate_size } else { 0 };
-        let required_limits = Self::required_device_limits(&adapter_limits, max_immediate_size);
+        let required_limits = crate::gpu::limits::required(Self::required_device_limits(&adapter_limits, max_immediate_size), &adapter_limits);
         let made = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("rune"),
             required_features,
@@ -697,7 +697,7 @@ pub(super) fn apply_gpu_memory_policy(
     }
 }
 
-fn invalidate_prewarm_for_policy() {
+pub(super) fn invalidate_prewarm_for_policy() {
     #[cfg(target_os = "macos")]
     prewarm::restart();
     #[cfg(not(target_os = "macos"))]
