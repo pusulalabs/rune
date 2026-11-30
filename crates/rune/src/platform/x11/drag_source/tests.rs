@@ -161,7 +161,7 @@ fn action_atoms_modifiers_action_list_and_finished_outcomes_map_cleanly() {
     );
     assert_eq!(
         XdndAction::finished_outcome(false, XdndAction::Move, XdndAction::Move, all, 5),
-        DragOutcome::Cancelled,
+        DragOutcome::NotAccepted,
     );
     assert_eq!(
         XdndAction::finished_outcome(true, XdndAction::None, XdndAction::Move, all, 4),
@@ -644,7 +644,8 @@ fn position_coalescing_target_switching_stale_status_and_waiting_drop_behave_per
 fn within_app_muting_escape_ask_timeout_and_incr_chunking_work_cleanly() {
     let atoms = test_atoms();
 
-    // 1. !within_app mutes own Rune windows (no XdndEnter sent, release cancels).
+    // 1. !within_app mutes own Rune windows (no XdndEnter sent; a release there is a drop
+    //    nothing took).
     let mut state = State::Idle;
     let _ = step(
         &mut state,
@@ -674,7 +675,7 @@ fn within_app_muting_escape_ask_timeout_and_incr_chunking_work_cleanly() {
     );
     assert!(!muted.iter().any(|e| matches!(e, Effect::SendEnter { .. })));
     let rel = step(&mut state, &atoms, Event::ButtonReleased { timestamp: 3 });
-    assert!(rel.contains(&Effect::Complete { drag_id: 3, outcome: DragOutcome::Cancelled }));
+    assert!(rel.contains(&Effect::Complete { drag_id: 3, outcome: DragOutcome::NotAccepted }));
     assert!(state.is_idle());
 
     // 2. within_app allows own Rune window and resolves winit's XdndActionPrivate to Copied.
@@ -836,13 +837,14 @@ fn within_app_muting_escape_ask_timeout_and_incr_chunking_work_cleanly() {
     assert!(timed_out.contains(&Effect::Complete { drag_id: 5, outcome: DragOutcome::Cancelled }));
     assert!(state.is_idle());
 
-    // 4. Escape, SelectionClear, OriginWindowClosed, DisplayLost, and Shutdown all cancel cleanly.
-    for (id, ev, expect_flush) in [
-        (6, Event::EscapePressed, true),
-        (7, Event::SelectionClear, true),
-        (8, Event::OriginWindowClosed { window: 10 }, true),
-        (9, Event::DisplayLost, false),
-        (10, Event::Shutdown, true),
+    // 4. Escape ends the drag as the user's Escape; SelectionClear, OriginWindowClosed,
+    //    DisplayLost, and Shutdown, which Rune or the display ends, cancel cleanly.
+    for (id, ev, expect_flush, outcome) in [
+        (6, Event::EscapePressed, true, DragOutcome::Escaped),
+        (7, Event::SelectionClear, true, DragOutcome::Cancelled),
+        (8, Event::OriginWindowClosed { window: 10 }, true, DragOutcome::Cancelled),
+        (9, Event::DisplayLost, false, DragOutcome::Cancelled),
+        (10, Event::Shutdown, true, DragOutcome::Cancelled),
     ] {
         let _ = step(
             &mut state,
@@ -859,8 +861,64 @@ fn within_app_muting_escape_ask_timeout_and_incr_chunking_work_cleanly() {
             },
         );
         let fx = step(&mut state, &atoms, ev);
-        assert!(fx.contains(&Effect::Complete { drag_id: id, outcome: DragOutcome::Cancelled }));
+        assert!(fx.contains(&Effect::Complete { drag_id: id, outcome }));
         assert_eq!(fx.contains(&Effect::Flush), expect_flush);
+        assert!(state.is_idle());
+    }
+}
+
+#[test]
+fn a_target_that_refuses_the_drop_ends_it_not_accepted() {
+    let atoms = test_atoms();
+    let refuse = Event::XdndStatus {
+        target: 500,
+        accepted: false,
+        want_position: false,
+        suppress_rect: None,
+        action: XdndAction::None,
+    };
+    // Let go over a target whose last status refused, and over one that refuses only once the
+    // pointer has been let go (`WaitingStatusOnDrop`).
+    for (drag_id, refuse_before_release) in [(11, true), (12, false)] {
+        let mut state = State::Idle;
+        let _ = step(
+            &mut state,
+            &atoms,
+            Event::Start {
+                drag_id,
+                origin_window: 10,
+                source_window: 20,
+                timestamp: 1,
+                offered_ops: DragOperations::COPY,
+                within_app: false,
+                offers: vec![(ATOM_TEXT_UTF8, Arc::from(b"x".as_slice()))],
+                max_direct_bytes: 1024,
+            },
+        );
+        let _ = step(
+            &mut state,
+            &atoms,
+            Event::PointerMotion {
+                root_x: 5,
+                root_y: 5,
+                timestamp: 2,
+                mods: Mods::default(),
+                target: Some(target(500)),
+                is_own_window: false,
+            },
+        );
+        if refuse_before_release {
+            let _ = step(&mut state, &atoms, refuse.clone());
+        }
+        let mut fx = step(&mut state, &atoms, Event::ButtonReleased { timestamp: 3 });
+        if !refuse_before_release {
+            fx.extend(step(&mut state, &atoms, refuse.clone()));
+        }
+        assert!(fx.contains(&Effect::SendLeave { target: target(500), source_window: 20 }));
+        assert!(
+            fx.contains(&Effect::Complete { drag_id, outcome: DragOutcome::NotAccepted }),
+            "refused before release: {refuse_before_release}"
+        );
         assert!(state.is_idle());
     }
 }
