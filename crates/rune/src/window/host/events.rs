@@ -848,11 +848,14 @@ impl Host {
                 if self.wayland && crate::platform::wayland::serial::wire::has_listeners() {
                     crate::platform::wayland::serial::wire::drain_window(&l.window);
                 }
+                let at = button_at(app, &l.window);
                 if state == ElementState::Pressed {
                     crate::marks::input_arrived(false);
-                    self.control_click = cfg!(target_os = "macos") && self.mods.control_key();
+                    // A control-click is a secondary press, unless what is under it presses.
+                    self.control_click = cfg!(target_os = "macos") && self.mods.control_key()
+                        && !at.is_some_and(|(x, y)| app.rt().control_click_presses(x, y));
                 }
-                if let Some((x, y)) = button_at(app, &l.window) {
+                if let Some((x, y)) = at {
                     match (state, self.control_click) {
                         (ElementState::Pressed, true) => app.rt_mut().secondary_down(x, y),
                         (ElementState::Released, true) => app.secondary_up(x, y),

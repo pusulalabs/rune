@@ -1,0 +1,1 @@
+- Added `El::control_click_presses`: a Ctrl + primary press over the element, or anything inside it, stays a primary press with `Mods::ctrl` set on macOS instead of becoming the secondary press of a control-click, in windows, overlays and the web host.

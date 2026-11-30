@@ -521,6 +521,19 @@ impl RuntimeCore {
         false
     }
 
+    /// Whether a Ctrl + primary press at window point (x, y) stays a primary press where the
+    /// platform makes it a secondary one (macOS): the element a press there lands on, or one of
+    /// its ancestors, asked for it ([`El::control_click_presses`](crate::El::control_click_presses)).
+    pub(crate) fn control_click_presses(&self, x: f32, y: f32) -> bool {
+        let mut at = self.hit.top_hit(|id, r| self.hit_contains(id, r, x, y)).and_then(|id| self.tree.node_index.get(&id).copied());
+        while let Some(i) = at {
+            if self.subtree_exiting(i) || !self.allowed(i) { break; }
+            if self.tree.nodes[i].handlers.gestures.as_deref().is_some_and(|g| g.control_click) { return true; }
+            at = self.tree.nodes[i].parent;
+        }
+        false
+    }
+
     /// The elements under window point (x, y) with a handler `has` picks, innermost first,
     /// walking every ancestor up to the root (or open modal) past scroll views.
     pub(super) fn gesture_chain(&self, x: f32, y: f32, has: impl Fn(&CanvasInput) -> bool) -> Vec<String> {
