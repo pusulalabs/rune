@@ -683,7 +683,7 @@ fn disabled_text_inputs_cannot_take_focus_edit_or_show_text_cursor() {
                     .label("Disabled explicit")
                     .size(200.0, 26.0)
                     .disabled(true)
-                    .cursor(Cursor::NotAllowed)
+                    .cursor(Cursor::Help)
                     .on_edit(|s: &mut State| &mut s.disabled_explicit),
             )
             .child(
@@ -912,15 +912,15 @@ fn disabled_text_inputs_cannot_take_focus_edit_or_show_text_cursor() {
     click_key(&mut rt, "read-only-field");
     assert_eq!(focused_key(&rt).as_deref(), Some("read-only-field"), "read_only input remains focusable");
 
-    // 9. Cursor: disabled, ancestor-disabled, and aria_disabled show Default; explicit cursor and enabled/read_only keep theirs.
+    // 9. Cursor: disabled, ancestor-disabled, and aria_disabled show NotAllowed; explicit cursor and enabled/read_only keep theirs.
     rt.update(|s, _| s.opener_dis = false);
     rt.frame(0.0);
     assert_eq!(cursor_of(&mut rt, "first"), Cursor::Text);
     assert_eq!(cursor_of(&mut rt, "read-only-field"), Cursor::Text, "read_only keeps text cursor");
-    assert_eq!(cursor_of(&mut rt, "disabled-field"), Cursor::Default, "disabled text_input must not show text cursor");
-    assert_eq!(cursor_of(&mut rt, "under-disabled-anc"), Cursor::Default, "text_input under disabled ancestor must not show text cursor");
-    assert_eq!(cursor_of(&mut rt, "aria-field"), Cursor::Default, "aria_disabled text_input shows default cursor");
-    assert_eq!(cursor_of(&mut rt, "disabled-explicit"), Cursor::NotAllowed, "explicit cursor on disabled text_input still wins");
+    assert_eq!(cursor_of(&mut rt, "disabled-field"), Cursor::NotAllowed, "disabled text_input shows not-allowed, not the text cursor");
+    assert_eq!(cursor_of(&mut rt, "under-disabled-anc"), Cursor::NotAllowed, "text_input under disabled ancestor shows not-allowed");
+    assert_eq!(cursor_of(&mut rt, "aria-field"), Cursor::NotAllowed, "aria_disabled text_input shows not-allowed");
+    assert_eq!(cursor_of(&mut rt, "disabled-explicit"), Cursor::Help, "explicit cursor on disabled text_input still wins");
 }
 
 // --- Tab into a scrolled view starts where the reader is ---

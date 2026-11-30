@@ -9,6 +9,7 @@ pub(super) mod app_ime;
 pub(super) mod autoscroll;
 pub(super) mod capture;
 pub(super) mod directional_focus;
+pub(super) mod disabled_cursor;
 pub(super) mod drop;
 pub(super) mod edge_drag;
 pub(crate) mod field_menu;
