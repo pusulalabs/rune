@@ -73,6 +73,30 @@ impl Tx {
         self.focused.as_deref()
     }
 
+    /// Whether the element with focus is a text field or editor ([`text_input`](crate::text_input),
+    /// [`El::on_edit`](crate::El::on_edit) and kin), read-only or not, as this event arrived: in a
+    /// key handler, when the key arrived; elsewhere, as [`Tx::focused`] reads it. The window's
+    /// `on_key` hears the keys a focused field passes on (a function key, a chord the field has
+    /// no use for, a lone modifier with `App::modifier_keys`), and `App::on_modifiers` every change
+    /// of the held modifiers, so an app whose single-letter or Delete shortcuts, or a tap of a
+    /// lone modifier, act on a canvas leaves them to the field while this is true. False when
+    /// nothing has focus or a control that takes no text (a button, a list) has it.
+    ///
+    /// ```no_run
+    /// use rune::{App, AppSpec, Key, el};
+    ///
+    /// struct Canvas { tool: char }
+    /// let spec = AppSpec {
+    ///     on_key: Some(|s: &mut Canvas, ev, tx| match &ev.key {
+    ///         Key::Text(t) if !tx.text_input_focused() && t == "l" => { s.tool = 'l'; true }
+    ///         _ => false,
+    ///     }),
+    ///     ..AppSpec::new("Canvas", (640.0, 480.0), || Canvas { tool: 'v' }, |_, _| el())
+    /// };
+    /// App::new(spec).run();
+    /// ```
+    pub fn text_input_focused(&self) -> bool { self.text_input_focused }
+
     /// Whether focus is on an element matching `key` or anywhere inside it (CSS `:focus-within`),
     /// as this event arrived (or after the transition inside [`El::on_focus_change`](crate::El::on_focus_change)
     /// and [`El::on_focus_within_change`](crate::El::on_focus_within_change)).
