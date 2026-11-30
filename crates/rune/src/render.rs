@@ -7,6 +7,7 @@ mod backdrop_blur;
 mod breaker;
 mod damaged;
 mod device;
+mod device_limits;
 mod draw;
 mod dxbc;
 mod effect_warm;
@@ -128,6 +129,7 @@ pub use device::Gpu;
 pub use device::prewarm_gpu;
 pub use device::prewarm_gpu_on;
 pub use device::set_gpu_memory_policy;
+pub use device_limits::raise_gpu_limits;
 pub use effect_warm::PrewarmEffects;
 pub use renderer_kind::RendererKind;
 #[doc(hidden)]
