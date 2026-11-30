@@ -307,7 +307,7 @@ fn session_data_mut(state: &mut State) -> Option<&mut SessionData> {
     }
 }
 
-fn cancel_active(state: &mut State, flush: bool, out: &mut Vec<Effect>) {
+fn cancel_active(state: &mut State, flush: bool, outcome: DragOutcome, out: &mut Vec<Effect>) {
     match std::mem::take(state) {
         State::Idle => {}
         State::Dragging(s) => {
@@ -317,7 +317,7 @@ fn cancel_active(state: &mut State, flush: bool, out: &mut Vec<Effect>) {
                     out.push(Effect::SendLeave { target: h.target, source_window: s.data.source_window });
                 }
             }
-            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome: DragOutcome::Cancelled });
+            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome });
             if flush {
                 out.push(Effect::Flush);
             }
@@ -326,13 +326,13 @@ fn cancel_active(state: &mut State, flush: bool, out: &mut Vec<Effect>) {
             if flush {
                 out.push(Effect::SendLeave { target: s.target, source_window: s.data.source_window });
             }
-            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome: DragOutcome::Cancelled });
+            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome });
             if flush {
                 out.push(Effect::Flush);
             }
         }
         State::Dropped(s) => {
-            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome: DragOutcome::Cancelled });
+            out.push(Effect::Complete { drag_id: s.data.drag_id, outcome });
             if flush {
                 out.push(Effect::Flush);
             }
@@ -355,7 +355,7 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
             max_direct_bytes,
         } => {
             if !state.is_idle() {
-                cancel_active(state, true, &mut out);
+                cancel_active(state, true, DragOutcome::Cancelled, &mut out);
             }
             if offers.is_empty() {
                 out.push(Effect::Complete { drag_id, outcome: DragOutcome::Cancelled });
@@ -523,7 +523,7 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
                         });
                         out.push(Effect::Complete {
                             drag_id: wd.data.drag_id,
-                            outcome: DragOutcome::Cancelled,
+                            outcome: DragOutcome::NotAccepted,
                         });
                         out.push(Effect::Flush);
                     }
@@ -567,14 +567,14 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
                     });
                     out.push(Effect::Complete {
                         drag_id: s.data.drag_id,
-                        outcome: DragOutcome::Cancelled,
+                        outcome: DragOutcome::NotAccepted,
                     });
                     out.push(Effect::Flush);
                 }
                 None => {
                     out.push(Effect::Complete {
                         drag_id: s.data.drag_id,
-                        outcome: DragOutcome::Cancelled,
+                        outcome: DragOutcome::NotAccepted,
                     });
                     out.push(Effect::Flush);
                 }
@@ -582,7 +582,7 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
         }
         Event::EscapePressed => {
             if matches!(state, State::Dragging(_)) {
-                cancel_active(state, true, &mut out);
+                cancel_active(state, true, DragOutcome::Escaped, &mut out);
             }
         }
         Event::SelectionRequest { requestor, selection, target_atom, property, time } => {
@@ -729,11 +729,11 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
             out.push(Effect::Flush);
         }
         Event::SelectionClear => {
-            cancel_active(state, true, &mut out);
+            cancel_active(state, true, DragOutcome::Cancelled, &mut out);
         }
         Event::Timeout => {
             if matches!(state, State::WaitingStatusOnDrop(_) | State::Dropped(_)) {
-                cancel_active(state, true, &mut out);
+                cancel_active(state, true, DragOutcome::Cancelled, &mut out);
             }
         }
         Event::OriginWindowClosed { window } => {
@@ -744,14 +744,14 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
                 State::Dropped(s) => s.data.origin_window == window,
             };
             if matches_origin {
-                cancel_active(state, true, &mut out);
+                cancel_active(state, true, DragOutcome::Cancelled, &mut out);
             }
         }
         Event::DisplayLost => {
-            cancel_active(state, false, &mut out);
+            cancel_active(state, false, DragOutcome::Cancelled, &mut out);
         }
         Event::Shutdown => {
-            cancel_active(state, true, &mut out);
+            cancel_active(state, true, DragOutcome::Cancelled, &mut out);
         }
     }
     out
