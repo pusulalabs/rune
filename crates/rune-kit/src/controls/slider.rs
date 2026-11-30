@@ -19,6 +19,8 @@ pub(super) struct Binding {
     explicit_step: Option<f64>,
     pub(super) kbd_step: f64,
     pub(super) knob: f32,
+    /// The slider shows no value ([`Slider::mixed`]).
+    mixed: bool,
 }
 
 impl Binding {
@@ -35,7 +37,7 @@ impl Binding {
         let current = if value.is_nan() { min } else { value.clamp(min, max) };
         let explicit_step = (step > 0.0 && step.is_finite()).then(|| f64::from(step));
         let kbd_step = explicit_step.unwrap_or_else(|| if span > 0.0 { span / 20.0 } else { 0.0 });
-        Binding { value: current, min, max, explicit_step, kbd_step, knob }
+        Binding { value: current, min, max, explicit_step, kbd_step, knob, mixed: false }
     }
 
     pub(super) fn min64(self) -> f64 {
@@ -108,6 +110,10 @@ fn handle_drag(
         b.value_at(frac)
     };
     let grab_offset = |pre_value: f32| {
+        // A press on a mixed slider has no knob to grab: it holds the pointer's value.
+        if pre_value.is_nan() {
+            return 0.0;
+        }
         let knob_center = b.knob * 0.5 + b.frac(pre_value) * travel;
         let start_lx = logical(d.start_x);
         if (start_lx - knob_center).abs() <= b.knob * 0.5 + 2.0 {
@@ -119,10 +125,12 @@ fn handle_drag(
     match d.phase {
         Phase::Down => {
             let pre = live.get();
-            d.data = pre;
+            // A mixed slider's press keeps no value to return to: NaN marks it for the phases
+            // that follow, which see the slider unmixed once the app holds the dragged value.
+            d.data = if b.mixed { f32::NAN } else { pre };
             let knob_center = b.knob * 0.5 + b.frac(pre) * travel;
             let lx = logical(d.x);
-            if (lx - knob_center).abs() > b.knob * 0.5 + 2.0 {
+            if b.mixed || (lx - knob_center).abs() > b.knob * 0.5 + 2.0 {
                 // Clicked the track: jump to the press point and let the knob spring there.
                 let next = to_value(lx);
                 live.set(next);
@@ -138,7 +146,7 @@ fn handle_drag(
         }
         Phase::Up => {
             if d.cancelled() {
-                live.set(d.data);
+                live.set(if d.data.is_nan() { b.value } else { d.data });
                 emit(d.data, true, tx);
             } else {
                 let grab = grab_offset(d.data);
@@ -198,6 +206,7 @@ pub struct Slider {
     size: ControlSize,
     width: f32,
     state: State,
+    mixed: bool,
     bind: Option<BindFn>,
 }
 
@@ -218,6 +227,7 @@ impl Slider {
             size: ControlSize::Regular,
             width: 180.0,
             state: State::Rest,
+            mixed: false,
             bind: None,
         }
     }
@@ -272,6 +282,18 @@ impl Slider {
         self
     }
 
+    /// Shows that the items the slider sets hold different values: a rail with no knob and no
+    /// fill until the user acts. A press or drag starts from the pointer, the first Arrow key
+    /// steps from the value given to [`Self::new`] (Home and End go to the bounds), and
+    /// assistive technology hears the bounds and [`Self::value_text`] (such as `"Mixed"`) with
+    /// no number. A cancelled drag reports `f32::NAN` with `done == true`: nothing was chosen,
+    /// so each item keeps its value. Pass `false` while the app shows the value being dragged,
+    /// and once every item holds the chosen value.
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
+    }
+
     /// Disables the slider, dimming it and stripping all pointer, keyboard, and assistive
     /// handlers.
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -283,7 +305,8 @@ impl Slider {
 
     /// Called when the slider's value changes: `done` is `false` during live pointer drags
     /// and `true` on pointer release, cancelled-drag restore, keyboard steps, and assistive
-    /// `SetValue`/`Increment`/`Decrement` actions.
+    /// `SetValue`/`Increment`/`Decrement` actions. The value is `f32::NAN` only when a drag
+    /// that started on a [`Self::mixed`] slider is cancelled.
     pub fn on_change<S: 'static>(self, f: impl Fn(&mut S, f32, bool) + 'static) -> Self {
         self.on_change_tx(move |s: &mut S, value, done, _| f(s, value, done))
     }
@@ -326,7 +349,7 @@ impl Slider {
         let (hit_h, knob_d, bar_h) = metrics(self.size);
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { 180.0 };
         let travel = (w - knob_d).max(0.0);
-        let b = Binding::new(self.value, self.range, self.step, knob_d);
+        let b = Binding { mixed: self.mixed, ..Binding::new(self.value, self.range, self.step, knob_d) };
         let frac = b.frac(b.value);
         let fill_w = (knob_d * 0.5 + frac * travel).min(w);
 
@@ -337,6 +360,8 @@ impl Slider {
             .radius(bar_h * 0.5)
             .fill(c.layer_03)
             .a11y_hidden();
+        // A mixed slider has no knob to carry the focus ring, so its rail does.
+        let track = if b.mixed { k.focus_ring_state(track, 2.0, 2.0, self.state == State::Focus) } else { track };
         let fill = el()
             .key("fill")
             .size(fill_w, bar_h)
@@ -354,15 +379,17 @@ impl Slider {
         let knob = k.elevate(knob, &k.elevation.knob);
         let knob = k.focus_ring_state(knob, 2.0, 2.0, self.state == State::Focus).a11y_hidden();
 
+        let shown = if b.mixed { f64::NAN } else { f64::from(b.value) };
         let mut control = el()
             .key(self.key.clone())
             .role("slider")
-            .range_value(f64::from(b.value), b.min64(), b.max64())
+            .range_value(shown, b.min64(), b.max64())
             .size(w, hit_h)
             .motion(k.motion.control)
-            .child(track)
-            .child(fill)
-            .child(knob);
+            .child(track);
+        if !b.mixed {
+            control = control.child(fill).child(knob);
+        }
         if b.kbd_step > 0.0 {
             control = control.range_step(b.kbd_step);
         }
