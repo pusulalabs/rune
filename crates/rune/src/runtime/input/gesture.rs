@@ -592,6 +592,7 @@ impl RuntimeCore {
     /// text with `on_link`, or an element with [`El::on_middle_press`], each clicked when the
     /// button comes up over it.
     pub(crate) fn button_down(&mut self, app: &mut dyn AppDriver, x: f32, y: f32, button: PointerButton) {
+        let _press = self.press_activation_down();
         self.button_down_with_primary(app, x, y, button, cfg!(target_os = "linux"));
     }
 
@@ -692,6 +693,7 @@ impl RuntimeCore {
 
     /// A mouse button came up at (x, y): the release of [`Self::button_down`].
     pub(crate) fn button_up(&mut self, app: &dyn ViewDriver, x: f32, y: f32, button: PointerButton) {
+        let _press = self.press_activation_held();
         if !matches!(button, PointerButton::Primary | PointerButton::Secondary)
             && self.record_raw_pointer_button(button, false)
         {
