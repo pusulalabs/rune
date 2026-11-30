@@ -9,19 +9,20 @@ use rune::{Direction, Drag, El, Phase, TextStyle, Tx, col, el, text};
 
 use crate::{ControlSize, Kit, State};
 
-/// Normalized range, step and geometry values shared by the slider's input handlers.
+/// Normalized range, step and geometry values shared by the slider's input handlers (and
+/// [`RangeSlider`](super::range_slider::RangeSlider)'s).
 #[derive(Clone, Copy, Debug)]
-struct Binding {
-    value: f32,
-    min: f32,
-    max: f32,
+pub(super) struct Binding {
+    pub(super) value: f32,
+    pub(super) min: f32,
+    pub(super) max: f32,
     explicit_step: Option<f64>,
-    kbd_step: f64,
-    knob: f32,
+    pub(super) kbd_step: f64,
+    pub(super) knob: f32,
 }
 
 impl Binding {
-    fn new(value: f32, range: RangeInclusive<f32>, step: f32, knob: f32) -> Binding {
+    pub(super) fn new(value: f32, range: RangeInclusive<f32>, step: f32, knob: f32) -> Binding {
         let (raw_min, raw_max) = (*range.start(), *range.end());
         let (min, max) = if !raw_min.is_finite() || !raw_max.is_finite() {
             (0.0, 1.0)
@@ -37,11 +38,11 @@ impl Binding {
         Binding { value: current, min, max, explicit_step, kbd_step, knob }
     }
 
-    fn min64(self) -> f64 {
+    pub(super) fn min64(self) -> f64 {
         f64::from(self.min)
     }
 
-    fn max64(self) -> f64 {
+    pub(super) fn max64(self) -> f64 {
         f64::from(self.max)
     }
 
@@ -49,7 +50,7 @@ impl Binding {
         self.max64() - self.min64()
     }
 
-    fn frac(self, v: f32) -> f32 {
+    pub(super) fn frac(self, v: f32) -> f32 {
         let span = self.span64();
         if span > 0.0 && span.is_finite() && !v.is_nan() {
             ((f64::from(v) - self.min64()) / span).clamp(0.0, 1.0) as f32
@@ -71,19 +72,19 @@ impl Binding {
         (snapped as f32).clamp(self.min, self.max)
     }
 
-    fn value_from_frac(self, frac: f32) -> f32 {
+    pub(super) fn value_from_frac(self, frac: f32) -> f32 {
         let f = f64::from(frac.clamp(0.0, 1.0));
         self.snap(self.min64() + f * self.span64())
     }
 
-    fn step_by(self, current: f32, delta: i32) -> f32 {
+    pub(super) fn step_by(self, current: f32, delta: i32) -> f32 {
         if self.span64() <= 0.0 || self.kbd_step <= 0.0 {
             return self.min;
         }
         self.snap(f64::from(current) + f64::from(delta) * self.kbd_step)
     }
 
-    fn value_from_a11y(self, current: f32, target: f64) -> f32 {
+    pub(super) fn value_from_a11y(self, current: f32, target: f64) -> f32 {
         if !target.is_finite() {
             return current;
         }
@@ -150,6 +151,17 @@ fn handle_drag(
 }
 
 type BindFn = Box<dyn FnOnce(El, Binding) -> El>;
+
+/// A slider's hit height, knob diameter and bar height at `size`.
+pub(super) fn metrics(size: ControlSize) -> (f32, f32, f32) {
+    match size {
+        ControlSize::Mini => (16.0, 12.0, 3.0),
+        ControlSize::Small => (20.0, 14.0, 4.0),
+        ControlSize::Regular => (24.0, 18.0, 4.0),
+        ControlSize::Large => (28.0, 20.0, 5.0),
+        ControlSize::ExtraLarge => (36.0, 24.0, 6.0),
+    }
+}
 
 /// An accessible range slider control following the WAI-ARIA Slider pattern.
 ///
@@ -304,13 +316,7 @@ impl Slider {
     pub fn build(self, k: &Kit) -> El {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
-        let (hit_h, knob_d, bar_h) = match self.size {
-            ControlSize::Mini => (16.0, 12.0, 3.0),
-            ControlSize::Small => (20.0, 14.0, 4.0),
-            ControlSize::Regular => (24.0, 18.0, 4.0),
-            ControlSize::Large => (28.0, 20.0, 5.0),
-            ControlSize::ExtraLarge => (36.0, 24.0, 6.0),
-        };
+        let (hit_h, knob_d, bar_h) = metrics(self.size);
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { 180.0 };
         let travel = (w - knob_d).max(0.0);
         let b = Binding::new(self.value, self.range, self.step, knob_d);
