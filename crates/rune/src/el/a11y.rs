@@ -474,6 +474,11 @@ impl El {
     /// A control that can't be used now: assistive technology reads it as dimmed. It also
     /// stops it taking focus; leave its press handler off as well. Use [`El::aria_disabled`]
     /// when the element should announce unavailable state while keeping its focusability intact.
+    ///
+    /// The pointer over a disabled control (a control role such as `button`, `menuitem` or
+    /// `option`, a press or drag handler, or a text field) shows
+    /// [`Cursor::NotAllowed`](crate::Cursor::NotAllowed), unless it sets a cursor of its own or
+    /// asks for [`El::no_disabled_cursor`].
     pub fn disabled(mut self, disabled: bool) -> Self {
         if disabled || !self.cold.is_empty() {
             let cold = self.cold_mut();
@@ -491,7 +496,8 @@ impl El {
     /// `Cx::web_focus`, and an earlier [`El::disabled`] untouched, so a pending or unavailable
     /// control can remain in the Tab order and accept assistive focus while activation actions
     /// stay suppressed (WAI-ARIA Authoring Practices: *Focusability of Disabled Controls*).
-    /// Leave its press handler off as well.
+    /// Leave its press handler off as well. The pointer shows
+    /// [`Cursor::NotAllowed`](crate::Cursor::NotAllowed) over it as over an [`El::disabled`] one.
     ///
     /// ```
     /// # use rune::{el, text};

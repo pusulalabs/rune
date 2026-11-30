@@ -271,7 +271,7 @@ fn disabled_kit_text_fields_refuse_focus_edits_and_text_cursor() {
     rt.pointer_move(er[0] + er[2] * 0.5, er[1] + er[3] * 0.5);
     assert_eq!(rt.cursor(), Cursor::Text);
 
-    // Disabled and ancestor-disabled kit fields show Default cursor (both inner input and wrapper padding)
+    // Disabled and ancestor-disabled kit fields show the not-allowed cursor (both inner input and wrapper padding)
     // and refuse primary clicks, Tab, Tx::focus, typing, paste, and delete.
     for (box_key, inner_suffix) in [
         ("ti", "ti/value/input"),
@@ -284,12 +284,12 @@ fn disabled_kit_text_fields_refuse_focus_edits_and_text_cursor() {
         let ir = rect_of(&rt, inner_suffix);
         let (ix, iy) = (ir[0] + ir[2] * 0.5, ir[1] + ir[3] * 0.5);
         rt.pointer_move(ix, iy);
-        assert_eq!(rt.cursor(), Cursor::Default, "{inner_suffix} must show default cursor");
+        assert_eq!(rt.cursor(), Cursor::NotAllowed, "{inner_suffix} must show the not-allowed cursor");
 
         let br = rect_of(&rt, box_key);
         let (bx, by) = (br[0] + br[2] - 3.0, br[1] + br[3] - 3.0);
         rt.pointer_move(bx, by);
-        assert_eq!(rt.cursor(), Cursor::Default, "{box_key} wrapper padding must show default cursor");
+        assert_eq!(rt.cursor(), Cursor::NotAllowed, "{box_key} wrapper padding must show the not-allowed cursor");
 
         rt.pointer_down(ix, iy);
         rt.pointer_up(ix, iy);
