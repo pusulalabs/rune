@@ -574,3 +574,32 @@ pub fn take_ime_clauses(preedit: &str) -> Vec<(std::ops::Range<usize>, bool)> {
 pub fn take_ime_replacement() -> Option<std::ops::Range<usize>> {
     crate::platform_impl::ime_text::REPLACEMENT.with_borrow_mut(|r| r.take())
 }
+
+thread_local! {
+    /// Rune: the `eventNumber` and `timestamp` of the last mouse-down AppKit asked a winit view to
+    /// accept as a first mouse (`acceptsFirstMouse:`).
+    pub(crate) static FIRST_MOUSE: std::cell::Cell<Option<(isize, f64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Rune: whether the mouse-down AppKit is dispatching now (`NSApp.currentEvent`) is one it asked a
+/// winit view to accept as a first mouse (`acceptsFirstMouse:`), which it asks only of the click
+/// that brings an inactive window, or a window of an inactive app, forward. A press's
+/// `WindowEvent::MouseInput` handler reads it while winit dispatches that press. False off the
+/// main thread, while no mouse-down is being dispatched, and for a mouse-down AppKit asked no
+/// winit view about.
+pub fn current_event_is_first_mouse() -> bool {
+    use objc2_app_kit::NSApplication;
+    let Some(mtm) = objc2_foundation::MainThreadMarker::new() else { return false };
+    let Some(event) = NSApplication::sharedApplication(mtm).currentEvent() else { return false };
+    // SAFETY: `type` is valid for every event; `eventNumber` only for mouse events, so it is read
+    // only after the type says this is a mouse-down.
+    unsafe {
+        is_mouse_down(event.r#type())
+            && FIRST_MOUSE.with(|first| first.get()) == Some((event.eventNumber(), event.timestamp()))
+    }
+}
+
+pub(crate) fn is_mouse_down(kind: objc2_app_kit::NSEventType) -> bool {
+    use objc2_app_kit::NSEventType;
+    matches!(kind, NSEventType::LeftMouseDown | NSEventType::RightMouseDown | NSEventType::OtherMouseDown)
+}

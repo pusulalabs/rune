@@ -161,6 +161,7 @@ impl Host {
             // A control-click is a secondary press, unless what is under it presses.
             self.control_click = cfg!(target_os = "macos") && self.mods.control_key()
                 && !at.is_some_and(|(x, y)| app.rt().control_click_presses(x, y));
+            app.rt_mut().press_activation_hint(crate::input::activation::platform_says(&l.window));
         }
         let mut dispatched = false;
         if let Some((x, y)) = at {
@@ -204,6 +205,9 @@ impl Host {
         let mut dispatched = false;
         if let Some((x, y)) = button_at(app, &l.window) {
             dispatched = true;
+            if state == ElementState::Pressed {
+                app.rt_mut().press_activation_hint(crate::input::activation::platform_says(&l.window));
+            }
             match state {
                 ElementState::Pressed => app.rt_mut().secondary_down(x, y),
                 ElementState::Released => app.secondary_up(x, y),
@@ -231,6 +235,9 @@ impl Host {
         let mut dispatched = false;
         if let Some((x, y)) = button_at(app, &l.window) {
             dispatched = true;
+            if state == ElementState::Pressed {
+                app.rt_mut().press_activation_hint(crate::input::activation::platform_says(&l.window));
+            }
             match state {
                 ElementState::Pressed => app.button_down(x, y, pointer_button(button)),
                 ElementState::Released => app.button_up(x, y, pointer_button(button)),

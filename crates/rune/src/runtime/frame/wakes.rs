@@ -70,6 +70,9 @@ impl RuntimeCore {
     /// Queue a native focus transition. Repeated notifications do not repeat the callback.
     /// Losing focus is also `keys_lost`. Returns whether the window's focus state changed.
     pub(crate) fn window_focus(&mut self, app: &mut dyn AppDriver, focused: bool) -> bool {
+        // Every report, even one that repeats the last: a press after it can't count on focus
+        // it was already given.
+        self.press_activation_focus(focused);
         // Every focus gain, even one a hide without blur left unreported.
         if focused { self.kbd.keys_lost = false; self.kbd.focus_lost_sent = false; }
         self.sync_pointer_focus(focused);
