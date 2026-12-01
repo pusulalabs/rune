@@ -644,6 +644,79 @@ fn an_explicit_blur_hands_no_focus_on_when_its_field_goes() {
     assert_eq!(rt.kbd.focus.tab_start(), was.as_deref(), "Tab still starts from where the keyboard was");
 }
 
+/// A dialog with a name field over a status button, opened with nothing focused and the
+/// keyboard put in the field, as an app does for a dialog a canvas click opens.
+struct Dialog { open: bool, field: crate::TextEdit }
+fn dialog_view(s: &Dialog, _: &mut Cx<Dialog>) -> El {
+    col().size(300.0, 200.0)
+        .child(button("status"))
+        .children(s.open.then(|| col().key("dialog").absolute(100.0, 0.0).size(160.0, 100.0)
+            .modal(true, |s: &mut Dialog| s.open = false)
+            .child(crate::text_input(&s.field, crate::TextStyle::new(14.0, 400.0)).key("name").size(160.0, 30.0)
+                .on_edit(|s: &mut Dialog| &mut s.field))))
+}
+
+#[test]
+fn a_dialog_closed_from_the_keyboard_returns_focus_to_nothing_when_nothing_had_it() {
+    let mut rt = Runtime::new(Dialog { open: false, field: crate::TextEdit::new("") }, dialog_view,
+        (300.0, 200.0), Env::new(true, 1.0));
+    rt.set_tab_visits_controls(true);
+    rt.frame(0.0);
+    rt.update(|s, tx| { s.open = true; tx.focus_when_shown("name", true); });
+    for _ in 0..30 { rt.frame(1.0 / 60.0); }
+    assert_eq!(focused(&rt), "name");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.open, "Escape closes the dialog");
+    assert!(rt.tree.nodes.iter().any(|n| n.key.as_deref() == Some("name")), "the field fades out with it");
+    // Commits while the field's exit plays and after it ends, as an app's polls make.
+    for _ in 0..60 { rt.update(|_, _| {}); rt.frame(1.0 / 60.0); }
+    assert!(!rt.tree.nodes.iter().any(|n| n.key.as_deref() == Some("name")), "the exit has ended");
+    assert!(!rt.has_focus(), "focus went back to where it was before the dialog opened: nowhere");
+}
+
+#[test]
+fn without_a_rescue_focus_ends_when_its_element_leaves_or_is_disabled() {
+    #[derive(Default)]
+    struct Panel { rescue: bool, field: bool, apply: bool, disabled: bool, text: crate::TextEdit }
+    fn view(s: &Panel, cx: &mut Cx<Panel>) -> El {
+        if !s.rescue { cx.no_focus_rescue(); }
+        col().size(200.0, 200.0)
+            .children(s.field.then(|| crate::text_input(&s.text, crate::TextStyle::new(14.0, 400.0))
+                .key("field").size(200.0, 30.0).on_edit(|s: &mut Panel| &mut s.text)))
+            .children(s.apply.then(|| button("apply").disabled(s.disabled)))
+            .child(button("status"))
+    }
+    let runtime = |rescue: bool| {
+        let mut rt = Runtime::new(Panel { rescue, field: true, apply: true, ..Panel::default() }, view,
+            (200.0, 200.0), Env::new(true, 1.0));
+        rt.set_tab_visits_controls(true);
+        rt.frame(0.0);
+        rt
+    };
+    let mut rt = runtime(true);
+    rt.update(|_, tx| tx.focus("apply", true)); rt.frame(0.0);
+    rt.update(|s, tx| { tx.instant(); s.apply = false; }); rt.frame(0.0);
+    assert_eq!(focused(&rt), "status", "by default a neighbour takes the keyboard");
+
+    let mut rt = runtime(false);
+    rt.update(|_, tx| tx.focus("apply", true)); rt.frame(0.0);
+    rt.update(|s, tx| { tx.instant(); s.apply = false; }); rt.frame(0.0);
+    assert!(!rt.has_focus(), "a removed button takes focus with it");
+
+    let mut rt = runtime(false);
+    rt.update(|s, tx| { s.apply = true; tx.focus("apply", true); }); rt.frame(0.0);
+    rt.update(|s, _| s.disabled = true); rt.frame(0.0);
+    assert!(!rt.has_focus(), "a button disabled while focused keeps no focus and hands none on");
+
+    let mut rt = runtime(false);
+    press(&mut rt, Key::Tab);
+    assert_eq!(focused(&rt), "field");
+    press(&mut rt, Key::Escape);
+    rt.update(|s, tx| { tx.instant(); s.field = false; }); rt.frame(0.0);
+    assert!(!rt.has_focus(), "a field Escape blurred hands nothing on when it leaves");
+}
+
 #[test]
 fn fallback_in_new_skips_collapsed_zero_size_controls() {
     fn view(_: &(), _: &mut Cx<()>) -> El {
