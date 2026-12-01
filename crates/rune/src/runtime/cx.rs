@@ -787,6 +787,27 @@ impl<S> Cx<S> {
     /// popup placed from it lands the frame after each edit.
     #[inline(always)]
     pub fn caret(&self, key: &str) -> Option<[f32; 4]> { self.core.caret(key) }
+    /// The size in points `[width, height]` a [`text`](crate::text()) element with this content
+    /// and `style` lays out at in this window, on one line, or wrapped at `max_width` points:
+    /// [`crate::text::measure_at`] at this window's scale. It uses the window's own text system,
+    /// so the layout reuses the shaping, and a string measured again costs a hash lookup.
+    ///
+    /// ```
+    /// use rune::{Cx, El, Env, Runtime, TextStyle, el, text};
+    ///
+    /// fn view(_: &(), cx: &mut Cx<()>) -> El {
+    ///     let style = TextStyle::new(13.0, 400.0);
+    ///     let [w, h] = cx.measure_text("12345.678", style, None);
+    ///     // A badge exactly as wide as its text plus its padding, decided before layout.
+    ///     el().size(w + 12.0, h + 4.0).child(text("12345.678").font(style))
+    /// }
+    /// let mut rt = Runtime::new((), view, (200.0, 100.0), Env::new(true, 2.0));
+    /// rt.frame(0.0);
+    /// ```
+    pub fn measure_text(&self, text: &str, style: crate::TextStyle, max_width: Option<f32>) -> [f32; 2] {
+        let (w, h) = crate::text::measure_at(text, &[], style, max_width, self.core.env().scale);
+        [w, h]
+    }
 }
 
 /// [`Cx::caret`] for the caret `caret` (the focused field's path and rect).

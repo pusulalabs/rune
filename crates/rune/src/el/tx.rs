@@ -366,6 +366,16 @@ impl Tx {
         if self.scale.is_finite() && self.scale > 0.0 { self.scale } else { 1.0 }
     }
 
+    /// [`Cx::measure_text`](crate::Cx::measure_text) from a handler: the size in points a text
+    /// element with this content and `style` lays out at in this window, on one line or wrapped
+    /// at `max_width` points. A handler measures with this thread's copy of the window's fonts,
+    /// not the window's own text system: the first measure on a thread loads them, and a string
+    /// measured again costs a hash lookup.
+    pub fn measure_text(&self, text: &str, style: crate::TextStyle, max_width: Option<f32>) -> [f32; 2] {
+        let (w, h) = crate::text::measure_at(text, &[], style, max_width, self.scale());
+        [w, h]
+    }
+
     /// The wait from `clock` to `due`, for a deadline a handler asked for: `None` when `due` is
     /// infinite or NaN (it never wakes), and a year for a finite deadline past `Duration`'s
     /// range, so a computed deadline can't panic in the app's handler.

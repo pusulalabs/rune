@@ -461,6 +461,34 @@ pub fn measure(text: &str, spans: &[Span], style: TextStyle, max_width: Option<f
     measure_with(text, spans, style, max_width, RichLayoutOptions::default())
 }
 
+/// Device px a text may run past the width it wraps at and still fit: [`text_width`](crate::text_width)
+/// can round a box up to 1e-3 px under its text, and points to device px and back loses a little
+/// more, so a text laid out again in its own shrink-to-fit box would otherwise wrap its last
+/// word. Blink compares both in the same `LayoutUnit`s, where they're equal.
+#[doc(hidden)]
+pub const FIT_SLACK: f32 = 1.0 / 256.0;
+
+/// The size in points of `text` (with `spans`) set in `style`, wrapped at `max_width` points
+/// when given, as a window at device `scale` (device px per point, `Env::scale` with any zoom)
+/// lays out a text element with that content and style: the same shaping, fonts, wrap width and
+/// rounding, so a box sized from it fits the text exactly. [`measure`] lays out at scale 1,
+/// which can differ from a HiDPI window's layout by a fraction of a point.
+///
+/// While a view is built, the window's own text system answers, so the first measure of a
+/// string costs the one shaping its layout would do anyway and the layout reuses it; a repeat is
+/// a hash lookup. Elsewhere (an event handler) this thread's own copy answers with the same
+/// fonts: its first use on a thread loads them, and it keeps its own cache.
+pub fn measure_at(text: &str, spans: &[Span], style: TextStyle, max_width: Option<f32>, scale: f32) -> (f32, f32) {
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    with_text(|t| {
+        let l = t.layout_rich_with(text, spans, style, scale, max_width.map(|w| w * scale + FIT_SLACK), RichLayoutOptions::default());
+        // Parley shapes an empty string as a space to hold line metrics; an empty text takes no
+        // width. Spaces hanging past a wrapped line's end take no room.
+        let w = if text.is_empty() { 0.0 } else if max_width.is_some() { l.width() } else { l.full_width() };
+        (crate::text_width(w) / scale, super::line_metrics::spec_height(&l, style, scale, true) / scale)
+    })
+}
+
 /// Visual lines of `text` laid out in `style` at `max_width` points: each line's UTF-8 byte
 /// range (without trailing line-break characters) and its baseline offset from the top in points.
 #[doc(hidden)]

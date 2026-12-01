@@ -22,11 +22,7 @@ impl CeilTo for f32 {
 
 pub(crate) use crate::text::text_width;
 
-/// Device px a text may run past the width it wraps at and still fit: [`text_width`] can round
-/// a box up to 1e-3 px under its text, and points to device px and back loses a little more, so
-/// a text laid out again in its own shrink-to-fit box would otherwise wrap its last word. Blink
-/// compares both in the same `LayoutUnit`s, where they're equal.
-pub(crate) const FIT_SLACK: f32 = 1.0 / 256.0;
+pub(crate) use crate::text::FIT_SLACK;
 
 /// How far a single-line field's text shifts left (device px) so its caret stays inside
 /// `visible` device px. Unfocused fields rest at their start, like a native text field.
