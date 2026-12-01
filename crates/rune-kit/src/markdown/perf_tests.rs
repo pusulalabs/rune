@@ -114,6 +114,7 @@ fn five_thousand_links_in_one_paragraph_merge_spans_linearly_and_keep_precedence
         on_task: None,
         tasks_read_only: false,
         link_ring: None,
+        link_targets: None,
         code_link: Some(cl),
         selectable: false,
         scroll_wide: false,

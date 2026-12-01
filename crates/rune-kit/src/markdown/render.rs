@@ -25,6 +25,8 @@ pub(super) struct Renderer {
     pub(super) on_task: Option<TaskWire>,
     pub(super) tasks_read_only: bool,
     pub(super) link_ring: Option<LinkRing>,
+    /// `Markdown::link_targets`.
+    pub(super) link_targets: Option<LinkTargets>,
     /// `Markdown::code_link`.
     pub(super) code_link: Option<CodeLink>,
     pub(super) selectable: bool,

@@ -6,6 +6,7 @@ pub(super) type LinkWire = (Rc<dyn Fn(El) -> El>, Option<std::any::TypeId>);
 pub(super) type LinkLook = Rc<dyn Fn(&str) -> Option<(Span, LinkPaint)>>;
 pub(super) type LinkRing = Rc<dyn Fn(&str) -> Option<(Color, f32)>>;
 pub(super) type LinkHelp = Rc<dyn Fn(&str) -> Option<String>>;
+pub(super) type LinkTargets = Rc<dyn Fn(&str) -> bool>;
 pub(super) type CodeLink = (Rc<dyn Fn(&str) -> Option<String>>, Color);
 
 fn fn_tag<F: 'static>(_: &F) -> Option<std::any::TypeId> {
@@ -118,6 +119,26 @@ impl Markdown {
         ));
         self
     }
+    /// Which destinations are links: `f` gets each link's destination (written, autolinked,
+    /// from [`Self::text_links`] or [`Self::code_link`]) and a link whose destination it refuses
+    /// draws as its text, with no link look, no press, no Tab stop and no tooltip. Without it
+    /// every destination is a link. For a reply whose `file:` or `javascript:` links the app
+    /// won't open, say, so they don't look pressable.
+    ///
+    /// ```
+    /// # use rune_kit::{Kit, Markdown};
+    /// # struct App;
+    /// # impl App { fn open(&mut self, _: &str) {} }
+    /// # let kit = Kit::neutral(true);
+    /// let _view = Markdown::new("[site](https://example.com) and [file](file:///etc/hosts)")
+    ///     .link_targets(|url| url.starts_with("https:") || url.starts_with("http:"))
+    ///     .on_link(|s: &mut App, url| s.open(url))
+    ///     .build(&kit);
+    /// ```
+    pub fn link_targets(mut self, f: impl Fn(&str) -> bool + 'static) -> Self {
+        self.link_targets = Some(Rc::new(f));
+        self
+    }
     /// A look for some links by destination. `f` returns `None` for the default look
     /// ([`MarkdownStyle::link`] with its underline, and an accent underline on hover), or
     /// `Some((resting, hover))`: the [`Span`] drawn over the link's text (colour, weight,
@@ -155,14 +176,36 @@ impl Markdown {
     }
 }
 
+/// `own`, [`Markdown::link_style`]'s looks, after the looks [`TextLink::style`] gave by target.
+pub(super) fn with_looks(own: Option<LinkLook>, looks: text_links::Looks) -> Option<LinkLook> {
+    if looks.is_empty() {
+        return own;
+    }
+    Some(Rc::new(move |url: &str| looks.get(url).cloned().or_else(|| own.as_ref().and_then(|f| f(url)))))
+}
+
 fn find_link_url(links: &[(usize, usize, String)], a: usize, b: usize) -> Option<&str> {
     let idx = links.partition_point(|l| (l.0, l.1) < (a, b));
     links.get(idx).filter(|l| (l.0, l.1) == (a, b)).map(|l| l.2.as_str())
 }
 
 impl Renderer {
-    /// `inl` with the inline code [`Markdown::code_link`] names as links among its links.
+    /// `inl` with the inline code [`Markdown::code_link`] names as links among its links, and
+    /// without the links [`Markdown::link_targets`] refuses.
     pub(super) fn with_code_links<'a>(&self, inl: &'a Inline) -> std::borrow::Cow<'a, Inline> {
+        let inl = self.with_code_links_only(inl);
+        let Some(targets) = &self.link_targets else { return inl };
+        if inl.links.iter().all(|(_, _, url)| targets(url)) {
+            return inl;
+        }
+        let mut out = inl.into_owned();
+        let refused: Vec<(usize, usize)> = out.links.iter().filter(|(_, _, url)| !targets(url)).map(|&(a, b, _)| (a, b)).collect();
+        out.links.retain(|(_, _, url)| targets(url));
+        out.spans.retain(|&(a, b, st)| !(matches!(st, Style::Link) && refused.contains(&(a, b))));
+        std::borrow::Cow::Owned(out)
+    }
+
+    fn with_code_links_only<'a>(&self, inl: &'a Inline) -> std::borrow::Cow<'a, Inline> {
         let Some((f, _)) = &self.code_link else { return std::borrow::Cow::Borrowed(inl) };
         let found: Vec<(usize, usize, String)> = inl
             .spans
