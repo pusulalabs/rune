@@ -300,6 +300,10 @@ impl RuntimeCore {
                         *c.ran = true;
                         *c.why |= CommitWhy::POLL;
                         c.rt.commit.watch.meter.poll();
+                        // The poll changed state itself and commits it, so what the view builds
+                        // isn't stale and isn't the live-only handler's that asked for the poll.
+                        #[cfg(debug_assertions)]
+                        { *c.ran_other = true; }
                     }
                     merge(c.tx, one);
                 }
