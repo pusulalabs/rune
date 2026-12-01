@@ -370,3 +370,68 @@ fn underlined_words_in_a_row_meet_without_gaps() {
         assert_eq!(w[0].1, w[1].0, "each line meets the next: {lines:?}");
     }
 }
+
+/// `Cx::measure_text` and `Tx::measure_text`: a view sizes boxes from text before layout.
+mod measure_text {
+    use crate::tok::TextStyle;
+    use crate::{Cx, El, Env, Runtime, col, el};
+
+    const SHORT: &str = "Y 4512345.678  X 512345.678";
+    const LONG: &str = "A notice body long enough to wrap over several lines inside a card of fixed width, with words of varied length.";
+    const WRAP: f32 = 180.0;
+
+    /// A line height whose device pixels round differently at 1x and 2x.
+    fn style() -> TextStyle { TextStyle::new(13.0, 500.0).lh(16.9) }
+
+    #[derive(Default)]
+    struct Card { handled: Vec<[f32; 2]> }
+
+    /// Boxes sized from the view's measures beside the texts they measure.
+    fn view(_: &Card, cx: &mut Cx<Card>) -> El {
+        let short = cx.measure_text(SHORT, style(), None);
+        let long = cx.measure_text(LONG, style(), Some(WRAP));
+        col()
+            .child(crate::el::text(SHORT).font(style()).key("short"))
+            .child(crate::el::text(LONG).font(style()).w(WRAP).wrap().key("long"))
+            .child(el().key("viewed").size(short[0], short[1]))
+            .child(el().key("viewed-long").size(long[0], long[1]))
+            .child(el().key("press").size(40.0, 40.0).on_press_tx(|s: &mut Card, tx: &mut crate::Tx| {
+                s.handled.push(tx.measure_text(SHORT, style(), None));
+                s.handled.push(tx.measure_text(LONG, style(), Some(WRAP)));
+            }))
+    }
+
+    fn size(rt: &Runtime<Card>, key: &str) -> [f32; 2] {
+        let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap();
+        [e.rect[2], e.rect[3]]
+    }
+
+    fn text_size(rt: &Runtime<Card>, key: &str) -> [f32; 2] {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text_size).unwrap()
+    }
+
+    #[test]
+    fn a_measure_is_the_size_the_window_lays_the_text_out_at() {
+        for scale in [1.0, 1.5, 2.0] {
+            let mut rt = Runtime::new(Card::default(), view, (400.0, 600.0), Env::new(true, scale));
+            rt.frame(0.0);
+            assert_eq!(size(&rt, "viewed"), text_size(&rt, "short"), "one line at {scale}");
+            assert_eq!(size(&rt, "viewed-long"), text_size(&rt, "long"), "wrapped at {scale}");
+            let (x, y) = rt.find("press").unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(0.0);
+            assert_eq!(rt.state.handled, [text_size(&rt, "short"), text_size(&rt, "long")], "from a handler at {scale}");
+        }
+    }
+
+    #[test]
+    fn the_layout_reuses_what_the_view_measured() {
+        let mut rt = Runtime::new(Card::default(), view, (400.0, 600.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        assert_eq!(rt.stats.shaped, 2, "one shaping per text, shared by its measure and its layout");
+        rt.update(|_, _| {});
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.stats.shaped, 0, "measuring the same strings again shapes nothing");
+    }
+}
