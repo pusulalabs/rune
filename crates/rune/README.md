@@ -320,7 +320,9 @@ Rune's core crate: views, layout, animation, rendering, text and the native shel
   window-wide `Cx::press_on_return()`) to let focused pressable controls activate on unmodified
   Return without enabling `Cx::web_focus`,
   `.keyboard_focus_only()` for a focusable control reachable via Tab, modal initial focus and
-  assistive technology while pointer clicks run `on_press` without taking focus,
+  assistive technology while pointer clicks run `on_press` without taking focus (or
+  window-wide `Cx::keyboard_focus_only()`, under which a click focuses only text fields and
+  elements marked `.focus_on_press()`),
   `.focus_ring(width, offset,
   color)` for keyboard-only rings, `.focus_ring_radius(r)` for an explicit outer focus-ring
   corner radius independent of the element's own radius, `.focus_fill(color)` and

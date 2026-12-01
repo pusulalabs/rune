@@ -40,6 +40,8 @@ pub(crate) struct ViewDefaults {
     pub(crate) option_tab: bool,
     /// [`Cx::no_focus_rescue`].
     pub(crate) no_focus_rescue: bool,
+    /// [`Cx::keyboard_focus_only`].
+    pub(crate) keyboard_focus_only: bool,
     /// [`Cx::force_focus_rings`].
     pub(crate) force_focus_rings: bool,
     /// [`Cx::mark_texts`].
@@ -204,6 +206,7 @@ impl CxCore {
     pub(crate) fn focus_into_popovers(&mut self) { self.defaults.focus_into_popovers = true; }
     pub(crate) fn option_tab(&mut self) { self.defaults.option_tab = true; }
     pub(crate) fn no_focus_rescue(&mut self) { self.defaults.no_focus_rescue = true; }
+    pub(crate) fn keyboard_focus_only(&mut self) { self.defaults.keyboard_focus_only = true; }
     pub(crate) fn titlebar_height(&mut self, points: f32) { self.titlebar.height = Some(points.max(1.0)); }
     pub(crate) fn set_titlebar(&mut self, titlebar: crate::Titlebar) { self.titlebar.titlebar = Some(titlebar); }
     pub(crate) fn accent(&self) -> Color { self.system_accent.accent(self.env.system_dark) }
@@ -398,6 +401,40 @@ impl<S> Cx<S> {
     /// ```
     #[inline(always)]
     pub fn no_focus_rescue(&mut self) { self.core.no_focus_rescue(); }
+    /// A pointer press focuses only text fields and elements marked
+    /// [`El::focus_on_press`](crate::El::focus_on_press); every other control acts as
+    /// [`El::keyboard_focus_only`](crate::El::keyboard_focus_only): its click runs `on_press` and
+    /// blurs a focused field, as a click on plain content does, without taking focus. Tab, a
+    /// modal's initial focus, `Tx::focus` and assistive technology still reach every control.
+    /// For a window whose keyboard belongs to a canvas or document while no field holds it, so a
+    /// clicked toolbar button doesn't take the next Space or Tab. Set it on every run of the view.
+    ///
+    /// ```
+    /// use rune::{Cx, El, Env, Runtime, TextEdit, TextStyle, col, el, text_input};
+    ///
+    /// struct App { name: TextEdit, runs: u32 }
+    /// fn view(s: &App, cx: &mut Cx<App>) -> El {
+    ///     cx.keyboard_focus_only();
+    ///     col()
+    ///         .child(el().key("run").size(80.0, 30.0).role("button").focusable(true).on_press(|s: &mut App| s.runs += 1))
+    ///         .child(text_input(&s.name, TextStyle::new(14.0, 400.0)).key("name").size(120.0, 30.0).on_edit(|s: &mut App| &mut s.name))
+    /// }
+    /// let mut rt = Runtime::new(App { name: TextEdit::new(""), runs: 0 }, view, (200.0, 80.0), Env::new(true, 1.0));
+    /// rt.frame(0.0);
+    /// let click = |rt: &mut Runtime<App>, key: &str| {
+    ///     let (x, y) = rt.find(key).unwrap();
+    ///     rt.pointer_down(x, y);
+    ///     rt.pointer_up(x, y);
+    ///     rt.frame(0.0);
+    /// };
+    /// click(&mut rt, "run");
+    /// assert_eq!((rt.state.runs, rt.has_focus()), (1, false), "the button ran without taking focus");
+    /// click(&mut rt, "name");
+    /// let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    /// assert_eq!(focused.as_deref(), Some("name"), "a field still takes focus");
+    /// ```
+    #[inline(always)]
+    pub fn keyboard_focus_only(&mut self) { self.core.keyboard_focus_only(); }
     /// Unmodified Return activates any focused focusable control with `on_press` (matching
     /// [`El::press_on_return`](crate::El::press_on_return) window-wide, including internal
     /// `rune-kit` buttons such as `Dialog` and `Popover` close buttons), without enabling
