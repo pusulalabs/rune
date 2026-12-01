@@ -1,0 +1,1 @@
+- Added `Cx::no_focus_rescue`: in a window that sets it, focus ends when the element holding it leaves the tree or is disabled, instead of moving to the nearest control left, for a window whose keyboard belongs to a canvas while no control holds it.
