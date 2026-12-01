@@ -343,7 +343,7 @@ pub(super) fn text(spec: &TextSpec, d: &mut Decls) {
     d.push(("font-family", family(s.family)));
     d.push(("font-size", px(s.size)));
     d.push(("font-weight", num(s.weight)));
-    d.push(("line-height", px(if s.line_height > 0.0 { s.line_height } else { s.size * 1.25 })));
+    d.push(("line-height", px(s.line_px())));
     if s.tracking != 0.0 { d.push(("letter-spacing", px(s.tracking))); }
     if s.italic { d.push(("font-style", "italic".into())); }
     if let Some(tt) = crate::runtime::web_a11y::text_transform_name(spec.case) {
