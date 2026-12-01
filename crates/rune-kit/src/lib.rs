@@ -127,6 +127,8 @@ pub use controls::shortcut_recorder::ShortcutRejection;
 pub use controls::shortcut_recorder::shortcut_error_message;
 pub use controls::shortcut_recorder::shortcut_rejection_message;
 pub use controls::slider::Slider;
+pub use controls::slider::SliderKnob;
+pub use controls::slider::SliderMetrics;
 pub use controls::switch::Switch;
 pub use controls::text_input::TextArea;
 pub use controls::text_input::TextField;

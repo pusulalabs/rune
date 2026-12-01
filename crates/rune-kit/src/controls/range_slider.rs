@@ -228,7 +228,7 @@ impl RangeSlider {
     pub fn build(self, k: &Kit) -> El {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
-        let (hit_h, knob_d, bar_h) = slider_metrics(self.size);
+        let (hit_h, knob_d, bar_h) = slider_metrics(k, self.size);
         let half_knob = knob_d * 0.5;
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { DEFAULT_WIDTH };
 

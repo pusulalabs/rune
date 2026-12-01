@@ -818,3 +818,51 @@ fn fill_spans_columns_rows_fields_visible_labels_and_resizes_in_one_frame() {
     let k_rtl = rect_in(&rtl_click, "knob");
     assert_near(k_rtl[0] + k_rtl[2] * 0.5, click_x, "RTL filled knob centers on clicked point");
 }
+
+#[test]
+fn a_theme_draws_both_sliders_with_a_ring_knob_on_its_rail() {
+    fn view(ring: &bool, _: &mut Cx<bool>) -> El {
+        let mut k = Kit::neutral(true);
+        if *ring {
+            k.metrics.slider = Some(SliderMetrics { knob: SliderKnob::Ring { width: 2.0 }, rail: Some(3.0) });
+        }
+        col()
+            .padding(20.0)
+            .gap(10.0)
+            .child(Slider::new("one", 0.5).hide_label().build(&k))
+            .child(crate::RangeSlider::new("two", 0.2, 0.8).build(&k))
+    }
+    let k = Kit::neutral(true);
+    let elements = |ring: bool| {
+        let mut rt = Runtime::new(ring, view, (360.0, 140.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+        rt.elements()
+    };
+    let (filled, ring) = (elements(false), elements(true));
+    let all = |list: &[rune::ElementInfo], keys: &[&str]| {
+        list.iter().filter(|e| e.key.as_deref().is_some_and(|key| keys.contains(&key))).cloned().collect::<Vec<_>>()
+    };
+    let knob_keys = ["knob", "low-knob", "high-knob"];
+    let filled_knobs = all(&filled, &knob_keys);
+    assert_eq!(filled_knobs.len(), 3, "the slider's knob and the range slider's two");
+    for knob in filled_knobs {
+        assert_eq!((knob.fill, knob.border_color), (k.c.knob, Some(k.c.border_base)), "the kit's look by default");
+    }
+    for track in all(&filled, &["track"]) {
+        assert_eq!(track.rect[3], 4.0, "the rail of a regular slider");
+    }
+    let knobs = all(&ring, &knob_keys);
+    assert_eq!(knobs.len(), 3, "the slider's knob and the range slider's two");
+    for knob in knobs {
+        assert_eq!(knob.fill, k.c.layer_03, "the rail's colour inside the ring");
+        assert_eq!(knob.border_color, Some(k.c.bg_accent), "the ring in the accent colour");
+        assert_eq!((knob.rect[2], knob.rect[3]), (18.0, 18.0), "the knob keeps its size");
+    }
+    let tracks = all(&ring, &["track"]);
+    assert_eq!(tracks.len(), 2);
+    for track in tracks.iter().chain(&all(&ring, &["fill"])) {
+        assert_eq!(track.rect[3], 3.0, "the theme's rail");
+    }
+}

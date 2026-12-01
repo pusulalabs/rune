@@ -15,27 +15,70 @@ use crate::{ControlSize, Kit, State, headless};
 
 pub(super) const DEFAULT_WIDTH: f32 = 180.0;
 
-pub(super) fn slider_metrics(size: ControlSize) -> (f32, f32, f32) {
-    match size {
+/// How a [`Slider`]'s and a [`RangeSlider`](crate::RangeSlider)'s knobs look, which a theme
+/// picks with [`SliderMetrics`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum SliderKnob {
+    /// A raised disc in `c.knob` with a hairline border: the kit's look.
+    #[default]
+    Filled,
+    /// A flat ring `width` points wide in `c.bg_accent` around a disc of the rail's colour
+    /// (`c.layer_03`), which reads as hollow at rest; hover and a press tint the disc with
+    /// `c.hover` and `c.pressed`.
+    Ring { width: f32 },
+}
+
+/// A theme's slider look, for [`Slider`] and [`RangeSlider`](crate::RangeSlider) alike: the
+/// knob and the rail's thickness.
+///
+/// ```
+/// # use rune_kit::{Kit, SliderKnob, SliderMetrics};
+/// let mut k = Kit::neutral(true);
+/// k.metrics.slider = Some(SliderMetrics { knob: SliderKnob::Ring { width: 2.0 }, rail: Some(3.0) });
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SliderMetrics {
+    pub knob: SliderKnob,
+    /// The rail's thickness in points; `None` keeps the one for the slider's [`ControlSize`].
+    pub rail: Option<f32>,
+}
+
+impl SliderMetrics {
+    /// The built-in look: a filled knob on the rail of the slider's [`ControlSize`].
+    pub fn kit(_k: &Kit) -> SliderMetrics {
+        SliderMetrics::default()
+    }
+}
+
+/// A slider's hit height, knob diameter and rail thickness at `size`, with the theme's rail.
+pub(super) fn slider_metrics(k: &Kit, size: ControlSize) -> (f32, f32, f32) {
+    let (hit_h, knob_d, bar_h) = match size {
         ControlSize::Mini => (16.0, 12.0, 3.0),
         ControlSize::Small => (20.0, 14.0, 4.0),
         ControlSize::Regular => (24.0, 18.0, 4.0),
         ControlSize::Large => (28.0, 20.0, 5.0),
         ControlSize::ExtraLarge => (36.0, 24.0, 6.0),
-    }
+    };
+    let rail = k.slider_metrics().rail.filter(|r| r.is_finite()).map_or(bar_h, |r| r.clamp(0.0, hit_h));
+    (hit_h, knob_d, rail)
 }
 
+/// A slider knob `knob_d` points across in the theme's [`SliderKnob`] look, with the focus ring
+/// the slider shows on it.
 pub(super) fn knob_visual(key: &'static str, knob_d: f32, knob_y: f32, state: State, k: &Kit) -> El {
     let c = &k.c;
-    let disabled = state == State::Disabled;
-    let knob = el()
-        .key(key)
-        .size(knob_d, knob_d)
-        .mt(knob_y)
-        .radius(knob_d * 0.5)
-        .border(1.0, c.border_base);
-    let knob = k.surface_state(knob, state, c.knob, c.hover, c.pressed, !disabled);
-    let knob = k.elevate(knob, &k.elevation.knob);
+    let enabled = state != State::Disabled;
+    let knob = el().key(key).size(knob_d, knob_d).mt(knob_y).radius(knob_d * 0.5);
+    let knob = match k.slider_metrics().knob {
+        SliderKnob::Filled => {
+            let knob = k.surface_state(knob.border(1.0, c.border_base), state, c.knob, c.hover, c.pressed, enabled);
+            k.elevate(knob, &k.elevation.knob)
+        }
+        SliderKnob::Ring { width } => {
+            let width = if width.is_finite() { width.clamp(0.0, knob_d * 0.5) } else { 0.0 };
+            k.surface_state(knob.border(width, c.bg_accent), state, c.layer_03, c.hover, c.pressed, enabled)
+        }
+    };
     k.focus_ring_state(knob, 2.0, 2.0, state == State::Focus).a11y_hidden()
 }
 
@@ -286,7 +329,7 @@ impl Slider {
     pub fn build(self, k: &Kit) -> El {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
-        let (hit_h, raw_knob_d, bar_h) = slider_metrics(self.size);
+        let (hit_h, raw_knob_d, bar_h) = slider_metrics(k, self.size);
         let knob_d = if self.knobless { 0.0 } else { raw_knob_d };
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { DEFAULT_WIDTH };
 

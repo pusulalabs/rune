@@ -455,6 +455,9 @@ pub struct Metrics {
     pub progress: Option<ProgressMetrics>,
     /// [`Divider`](crate::Divider) rule thickness in points; else `1.0`.
     pub divider_thickness: Option<f32>,
+    /// [`Slider`](crate::Slider) and [`RangeSlider`](crate::RangeSlider) knob look and rail
+    /// thickness; else [`SliderMetrics::kit`](crate::SliderMetrics::kit).
+    pub slider: Option<crate::SliderMetrics>,
     /// [`Keybind`](crate::Keybind) keycap height, side padding, corner radius, border and label
     /// text style; else [`KeybindMetrics::kit`].
     pub keybind: Option<KeybindMetrics>,
@@ -531,6 +534,9 @@ impl Kit {
             border_width: non_neg(m.border_width),
             fill_radius: non_neg(m.fill_radius),
         }
+    }
+    pub(crate) fn slider_metrics(&self) -> crate::SliderMetrics {
+        self.metrics.slider.unwrap_or_else(|| crate::SliderMetrics::kit(self))
     }
     pub(crate) fn divider_thickness(&self) -> f32 {
         non_neg(self.metrics.divider_thickness.unwrap_or(1.0))
