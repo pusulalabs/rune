@@ -243,6 +243,7 @@ pub use layout::underline::line_end;
 pub use layout::underline::underline_edges;
 #[doc(hidden)]
 pub use layout::underline::underline_edges_with_end;
+pub use measure::FIT_SLACK;
 pub use measure::FamiliesGuard;
 pub use measure::FontsGuard;
 pub use measure::TextInk;
@@ -258,6 +259,7 @@ pub use measure::lend;
 #[doc(hidden)]
 pub use measure::line_starts;
 pub use measure::measure;
+pub use measure::measure_at;
 pub use measure::measure_inline;
 pub use measure::measure_inline_with;
 #[doc(hidden)]
