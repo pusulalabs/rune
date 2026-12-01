@@ -398,6 +398,10 @@ mod key_tests;
 mod change_tests;
 
 #[cfg(test)]
+#[path = "../focus_press_tests.rs"]
+mod press_tests;
+
+#[cfg(test)]
 #[path = "../focus_tab_view_tests.rs"]
 mod tab_view_tests;
 
