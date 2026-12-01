@@ -40,6 +40,15 @@ pub(super) enum Scope {
     Cell,
 }
 
+/// What a parse reads beyond CommonMark: a key of the parse caches beside the source.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) struct Dialect {
+    /// [`Markdown::hard_breaks`].
+    pub(super) hard_breaks: bool,
+    /// [`Markdown::html_as_text`].
+    pub(super) html_text: bool,
+}
+
 pub(super) type ParsedDoc = (Vec<Block>, Vec<Source>, Vec<Option<(TaskState, usize)>>, Vec<Cut>, Vec<usize>, Vec<BlockMap>);
 
 /// Where a top-level block starts: the start of its first line, and how many top-level blocks,
@@ -93,17 +102,34 @@ pub(super) fn unpadded(text: &str) -> String {
         .replace(LINK_CLOSE, "")
 }
 
+impl Markdown {
+    /// Draws HTML in the source as the text it is: inline HTML (`<name>`, `<br>`) in its line,
+    /// and an HTML block as a paragraph of its lines. Off (the default), HTML draws nothing, as
+    /// a renderer that doesn't run it leaves it out. For a reply whose angle brackets are words,
+    /// not markup.
+    ///
+    /// ```
+    /// # use rune_kit::{Kit, Markdown};
+    /// # let kit = Kit::neutral(true);
+    /// let _view = Markdown::new("Replace <name> with the parcel's name.").html_as_text(true).build(&kit);
+    /// ```
+    pub fn html_as_text(mut self, on: bool) -> Self {
+        self.html_text = on;
+        self
+    }
+}
+
 /// Parses `src` into blocks. Unclosed constructs are closed at the end of input.
 pub fn parse(src: &str) -> Vec<Block> {
     parse_doc(src, true).0
 }
 
 pub(super) fn parse_doc(src: &str, autolink: bool) -> ParsedDoc {
-    parse_doc_with(src, autolink, false)
+    parse_doc_with(src, autolink, Dialect::default())
 }
 
-pub(super) fn parse_doc_with(src: &str, autolink: bool, hard_breaks: bool) -> ParsedDoc {
-    parse_doc_tail(src, autolink, hard_breaks).0
+pub(super) fn parse_doc_with(src: &str, autolink: bool, dialect: Dialect) -> ParsedDoc {
+    parse_doc_tail(src, autolink, dialect).0
 }
 
 enum SkipMode {
@@ -112,7 +138,7 @@ enum SkipMode {
 }
 
 /// [`parse_doc_with`], and what the source ends inside.
-pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (ParsedDoc, Tail) {
+pub(super) fn parse_doc_tail(src: &str, autolink: bool, dialect: Dialect) -> (ParsedDoc, Tail) {
     #[cfg(test)]
     PARSED_BYTES.with(|n| n.set(n.get() + src.len()));
     let mut b = Builder::new(autolink);
@@ -221,8 +247,17 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
         if b.code.is_none() && math.claim(&mut b, src, &ev, &range) {
             continue;
         }
+        // HTML kept as text reads as the text it is, in the paragraph it's in or as one of its own.
+        let ev = match ev {
+            Event::Html(t) | Event::InlineHtml(t) if dialect.html_text && b.code.is_none() => Event::Text(t),
+            ev => ev,
+        };
         match ev {
             Event::Start(tag) => match tag {
+                Tag::HtmlBlock if dialect.html_text => {
+                    b.flush_inline();
+                    b.inline = Some((InlineKind::Para, Inline::default(), Vec::new(), SpanMap::default()));
+                }
                 Tag::Paragraph => {
                     b.flush_inline();
                     if b.stack.len() == 1 {
@@ -350,6 +385,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
             },
             Event::End(tag) => match tag {
                 TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::TableCell => b.flush_inline(),
+                TagEnd::HtmlBlock if dialect.html_text => b.flush_inline(),
                 TagEnd::CodeBlock => {
                     if let Some((text, fence, map)) = b.code.take() {
                         b.push_code(text, fence, map, false);
@@ -468,7 +504,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                 inl.1.spans.push((end, inl.1.text.len(), Style::CodePad));
                 map_code_span(src, code_src, &t, start, &mut inl.3);
             }
-            Event::SoftBreak if !hard_breaks => {
+            Event::SoftBreak if !dialect.hard_breaks => {
                 let inl = b.inline();
                 // The line after an image starts the paragraph that follows it.
                 if inl.1.text.is_empty() {
@@ -514,7 +550,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
     let last_para = b.last_root_para.take();
     let (_, mut blocks, mut maps) = b.stack.pop().unwrap();
     if let (Some(Block::Para(_)), Some(range)) = (blocks.last(), last_para)
-        && let Some((t, map)) = pending_table(&src[range.start..], range.start, autolink, hard_breaks)
+        && let Some((t, map)) = pending_table(&src[range.start..], range.start, autolink, dialect)
     {
         *blocks.last_mut().unwrap() = Block::Table(t);
         *maps.last_mut().unwrap() = map;

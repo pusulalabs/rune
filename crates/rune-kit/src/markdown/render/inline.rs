@@ -279,7 +279,7 @@ impl Renderer {
         // point per item.
         // Greedy wrapping matches browser prose layout and guarantees a streamed reply never
         // re-breaks lines or changes height on the frame streaming ends.
-        let mut e = rich(inl.text.clone(), self.spans(inl, style)).font(style).color(color).exact_lines();
+        let mut e = rich(inl.text.clone(), self.spans(inl, style)).font(style).color(color).exact_lines().span_radius(self.s.span_radius);
         let code = inl.spans.iter().any(|s| matches!(s.2, Style::Code));
         e = if justify && inl.text.contains(' ') && !(code && self.flow.get().quoted) {
             e.justify_total_fit().no_wrap_ranges(atoms(inl))

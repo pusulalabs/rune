@@ -9,7 +9,7 @@ use rune::{Cx, Env, Runtime};
 use super::*;
 
 fn blocks(src: &str, hard_breaks: bool) -> Vec<Block> {
-    parse_doc_with(src, true, hard_breaks).0
+    parse_doc_with(src, true, Dialect { hard_breaks, ..Dialect::default() }).0
 }
 
 fn find_by_suffix<T: 'static>(rt: &Runtime<T>, suffix: &str) -> rune::ElementInfo {
@@ -138,7 +138,7 @@ fn soft_breaks_in_every_inline_context_match_hard_breaks_and_default_stays_commo
                 let r = Renderer {
                     s: style, highlights: Vec::new(), reveal: -1.0, streaming: false,
                     on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true,
-                    link_look: None, link_help: None, link_ring: None, code_link: None,
+                    link_look: None, link_help: None, link_ring: None, link_targets: None, code_link: None,
                     on_task: None, tasks_read_only: false, selectable: false, scroll_wide: false,
                     wrap_anywhere: false, hard_breaks: true, tentative: None,
                     highlighter: Highlighter::builtin(), sources: Rc::from([]),
@@ -265,8 +265,8 @@ fn streaming_cache_reparses_same_blocks_on_append_and_fresh_parses_on_toggle() {
     let doc = "Intro **bold\nacross lines** and `code`.\n\n- item one\n  continued\n- item two\n\n> quoted\n> line\n\nlast *words\nstill open";
     for end in (1..=doc.len()).filter(|&i| doc.is_char_boundary(i)) {
         let src = &doc[..end];
-        let ((blocks, sources, tasks, starts, maps), _) = stream_cached_with_meta(src, true, true);
-        let (want, want_sources, want_tasks, _, want_starts, want_maps) = parse_streaming_with(src, true, true);
+        let ((blocks, sources, tasks, starts, maps), _) = stream_cached_with_meta(src, true, Dialect { hard_breaks: true, ..Dialect::default() });
+        let (want, want_sources, want_tasks, _, want_starts, want_maps) = parse_streaming_with(src, true, Dialect { hard_breaks: true, ..Dialect::default() });
         assert_eq!(*blocks, want, "streaming hard_breaks(true) blocks for {src:?}");
         assert_eq!(
             (&*sources, &*tasks, &*starts, &*maps),

@@ -104,7 +104,7 @@ pub use text_links::TextLink;
 use crate::budget::Budget;
 use crate::syntax::{Highlighter, SyntaxTheme};
 pub use crate::syntax::Syntax;
-use links::{CodeLink, LinkHelp, LinkLook, LinkRing, LinkWire};
+use links::{CodeLink, LinkHelp, LinkLook, LinkRing, LinkTargets, LinkWire};
 pub use cache::parse_cached;
 #[cfg(test)]
 use memo::{block_builds, reset_block_builds};
@@ -118,7 +118,7 @@ use cache::{doc_cached, doc_cached_with_meta, stream_cached_with_meta};
 #[cfg(test)]
 use cache::{CACHE, PARSES, REPARSED_BLOCKS, STREAMS};
 use task::{TaskPaint, TaskState, active_box, active_mark};
-use parser::{BlockMap, CLOSE, Cut, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, parse_doc_with, unpadded};
+use parser::{BlockMap, CLOSE, Cut, Dialect, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, parse_doc_with, unpadded};
 #[cfg(test)]
 use parser::parse_doc;
 use render::{Renderer, hash_of, rendered_keys, source_copy};
@@ -306,6 +306,8 @@ pub struct Markdown {
     wrap_code: bool,
     wrap_anywhere: bool,
     hard_breaks: bool,
+    html_text: bool,
+    link_targets: Option<LinkTargets>,
     tentative: Option<rune::Direction>,
     highlighter: Highlighter,
     #[cfg(feature = "mermaid")]
@@ -337,7 +339,7 @@ thread_local! {
 impl Markdown {
     pub fn new(src: impl Into<String>) -> Markdown {
         Markdown { src: src.into(), style: None, block_keys: Vec::new(), highlights: Vec::new(), autolink: true, reveal: -1.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_help: None, link_ring: None, code_link: None,
-            on_task: None, tasks_read_only: false, selectable: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, hard_breaks: false, tentative: None, highlighter: Highlighter::builtin(),
+            on_task: None, tasks_read_only: false, selectable: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, hard_breaks: false, html_text: false, link_targets: None, tentative: None, highlighter: Highlighter::builtin(),
             #[cfg(feature = "mermaid")]
             diagram_frame: None,
             #[cfg(feature = "mermaid")]
@@ -748,6 +750,7 @@ impl Markdown {
             && self.link_look.is_none()
             && self.link_help.is_none()
             && self.link_ring.is_none()
+            && self.link_targets.is_none()
             && self.code_link.is_none()
             && self.on_task.is_none()
             && !(self.selectable && self.copy_source)
@@ -780,6 +783,7 @@ impl Markdown {
                     self.wrap_anywhere,
                     self.hard_breaks,
                     self.justify,
+                    self.html_text,
                 ],
                 self.reveal_lines.map(f32::to_bits),
                 self.missing_image,
@@ -794,15 +798,17 @@ impl Markdown {
     fn render_uncached(self, style: &MarkdownStyle) -> El {
         #[cfg(test)]
         RENDERS.with(|n| n.set(n.get() + 1));
+        let dialect = Dialect { hard_breaks: self.hard_breaks, html_text: self.html_text };
         let ((blocks, sources, tasks, starts, maps), meta) = if self.streaming {
-            stream_cached_with_meta(&self.src, self.autolink, self.hard_breaks)
+            stream_cached_with_meta(&self.src, self.autolink, dialect)
         } else {
-            doc_cached_with_meta(&self.src, self.autolink, self.hard_breaks)
+            doc_cached_with_meta(&self.src, self.autolink, dialect)
         };
-        let (blocks, maps, meta) = match &self.text_links {
+        let (blocks, maps, meta, looks) = match &self.text_links {
             Some(t) => t.apply(blocks, maps, meta),
-            None => (blocks, maps, meta),
+            None => (blocks, maps, meta, Default::default()),
         };
+        let link_look = links::with_looks(self.link_look, looks);
         let keys = if self.block_keys.is_empty() {
             Vec::new()
         } else {
@@ -825,7 +831,7 @@ impl Markdown {
                 wrap_key: self.code_wrap_key,
                 wrap_default: self.wrap_code,
             });
-        let r = Renderer { s: style.clone(), highlights: self.highlights, reveal: self.reveal, streaming: self.streaming, on_link: self.on_link, on_link_secondary: self.on_link_secondary, on_link_hover: self.on_link_hover, link_menu: self.link_menu, link_look: self.link_look, link_help: self.link_help, link_ring: self.link_ring, code_link: self.code_link,
+        let r = Renderer { s: style.clone(), highlights: self.highlights, reveal: self.reveal, streaming: self.streaming, on_link: self.on_link, on_link_secondary: self.on_link_secondary, on_link_hover: self.on_link_hover, link_menu: self.link_menu, link_look, link_help: self.link_help, link_ring: self.link_ring, link_targets: self.link_targets, code_link: self.code_link,
             on_task: self.on_task, tasks_read_only: self.tasks_read_only, selectable: self.selectable, scroll_wide: self.scroll_wide, wrap_anywhere: self.wrap_anywhere, hard_breaks: self.hard_breaks, tentative: self.tentative,
             highlighter: self.highlighter, sources, next_source: Cell::new(0), next_diff: Cell::new(0), tasks, next_task: Cell::new(0),
             current_block_key: RefCell::new("b0".into()),
