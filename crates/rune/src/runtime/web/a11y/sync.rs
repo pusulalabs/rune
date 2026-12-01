@@ -40,7 +40,7 @@ impl RuntimeCore {
     pub(crate) fn page_scroll_x(&self) -> Vec<(String, f32)> {
         if self.host.page.is_none() { return Vec::new(); }
         self.tree.nodes.iter()
-            .filter(|n| n.scroll_axes == crate::el::ScrollAxes::X)
+            .filter(|n| n.scroll_axes.x_only())
             .filter_map(|n| self.scroll.scrolls.get(&n.id).map(|st| (n.path.clone(), st.x.offset as f32)))
             .collect()
     }

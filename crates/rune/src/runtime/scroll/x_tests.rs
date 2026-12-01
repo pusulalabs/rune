@@ -530,3 +530,56 @@ fn shift_turns_only_a_purely_vertical_wheel() {
     assert_eq!(wheel_delta_routed(LineDelta(0.0, 0.0), 2.0, true, LINE_POINTS), (0.0, 0.0, None));
     assert_eq!(wheel_delta_routed(trackpad, 2.0, true, LINE_POINTS), (-4.0, 10.0, None));
 }
+
+/// A row of 8 cards 100 wide in a 300-wide row that takes the wheel (or a plain `scroll_x`
+/// one), over a page that scrolls 600 points: `(takes, rtl)`.
+fn wheel_row(takes: bool, rtl: bool) -> Runtime<(bool, bool)> {
+    fn view(&(takes, rtl): &(bool, bool), _: &mut Cx<(bool, bool)>) -> El {
+        let cards = crate::row().children((0..8).map(|i| crate::el().key(format!("card{i}")).size(100.0, 60.0)));
+        let row = crate::el().key("recent").w(300.0).h(60.0);
+        let row = if takes { row.scroll_x_takes_wheel() } else { row.scroll_x() };
+        let page = crate::col().key("page").w(300.0).h(200.0).scroll(crate::ScrollSpec::default())
+            .child(row.child(cards)).child(crate::el().w(300.0).h(600.0));
+        if rtl { page.dir(crate::Direction::Rtl) } else { page }
+    }
+    let mut rt = Runtime::new((takes, rtl), view, (300.0, 200.0), Env::default());
+    rt.frame(0.0);
+    rt
+}
+
+fn offsets(rt: &Runtime<(bool, bool)>) -> (f64, f64) {
+    let id = |key: &str| rt.tree.nodes.iter().find(|n| n.key.as_deref() == Some(key)).unwrap().id;
+    (rt.scroll.scrolls[&id("recent")].x.offset, rt.scroll.scrolls[&id("page")].offset)
+}
+
+#[test]
+fn a_row_that_takes_the_wheel_moves_until_its_end_and_then_hands_it_to_the_page() {
+    let mut rt = wheel_row(true, false);
+    rt.wheel_xy(150.0, 30.0, 0.0, -40.0);
+    assert_eq!(offsets(&rt), (40.0, 0.0), "turning the wheel toward the user moves the row toward its end");
+    for _ in 0..12 { rt.wheel_xy(150.0, 30.0, 0.0, -40.0); }
+    assert_eq!(offsets(&rt), (500.0, 0.0), "the row reaches its end");
+    rt.wheel_xy(150.0, 30.0, 0.0, -40.0);
+    assert_eq!(offsets(&rt), (500.0, 40.0), "then the page scrolls");
+    rt.wheel_xy(150.0, 30.0, 0.0, 40.0);
+    assert_eq!(offsets(&rt).0, 500.0, "for the rest of that turn of the wheel");
+    rt.wheel_lost();
+    rt.wheel_xy(150.0, 30.0, 0.0, 40.0);
+    assert_eq!(offsets(&rt).0, 460.0, "the other way moves the row back");
+
+    // A trackpad's vertical swipe, and the wheel over a plain horizontal row, scroll the page.
+    let mut rt = wheel_row(true, false);
+    rt.wheel_event(crate::WheelEvent::new(0.0, -40.0).at(150.0, 30.0).precise(true));
+    assert_eq!(offsets(&rt), (0.0, 40.0), "a trackpad's swipe");
+    let mut rt = wheel_row(false, false);
+    rt.wheel_xy(150.0, 30.0, 0.0, -40.0);
+    assert_eq!(offsets(&rt), (0.0, 40.0), "a plain scroll_x");
+
+    // Right to left, the row's end is its left.
+    let mut rt = wheel_row(true, true);
+    let card = rt.find("card0").unwrap().0;
+    rt.wheel_xy(150.0, 30.0, 0.0, -40.0);
+    rt.frame(0.0);
+    assert_eq!(rt.find("card0").unwrap().0, card + 40.0, "the cards move right, toward the row's end");
+    assert_eq!(offsets(&rt), (40.0, 0.0));
+}

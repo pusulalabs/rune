@@ -642,6 +642,14 @@ impl RuntimeCore {
             self.scroll.wheel_lock.set_owner(gesture, WheelOwner::default());
             return None;
         }
+        // A plain mouse wheel over a row that takes it (`El::scroll_x_takes_wheel`) moves the
+        // row while it can move that way. Each line step picks afresh, since a delta with no `dx`
+        // ends a horizontal run, so the page takes over at the row's end.
+        if across.is_none() && dx == 0.0 && !ev.precise
+            && let Some((row, turned)) = self.wheel_row_at(ev.x, ev.y, dy, start)
+        {
+            return Some((self.scroll.wheel_lock.repick(gesture, Some(row)), turned, dy));
+        }
         Some((self.scroll.wheel_lock.repick(gesture, across), dx, dy))
     }
 

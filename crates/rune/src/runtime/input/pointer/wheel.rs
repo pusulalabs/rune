@@ -88,6 +88,22 @@ impl RuntimeCore {
         })
     }
 
+    /// The innermost horizontal viewport at (x, y) when it takes a vertical wheel
+    /// (`El::scroll_x_takes_wheel`) and a delta `dy` there would still move it, with the
+    /// sideways delta that moves it as far: toward its end in either direction for a wheel
+    /// turned toward the user (`dy` below 0), as a page scrolls down.
+    pub(in crate::runtime) fn wheel_row_at(&self, x: f32, y: f32, dy: f32, start: crate::runtime::gesture_dispatch::WheelStart) -> Option<(NodeId, f32)> {
+        let id = self.scroll_at_axis_from(x, y, true, start)?;
+        let &i = self.tree.node_index.get(&id)?;
+        if self.tree.nodes[i].scroll_axes != crate::el::ScrollAxes::XTakesWheel { return None; }
+        let st = self.scroll.scrolls.get(&id)?;
+        let from = match st.x.motion { XMotion::Wheel(c) => c.target(), _ => st.x.offset };
+        let to = (from - f64::from(dy)).clamp(0.0, st.x.max);
+        // The delta `toward` turns into `-dy`: `dy` itself left to right, `-dy` right to left.
+        let dx = -st.x.toward(f64::from(dy)) as f32;
+        ((to - from).abs() > 1e-6).then_some((id, dx))
+    }
+
     /// The vertical viewport a delta `dy` at (x, y) starts a run on: from where a gesture there
     /// starts (`Self::chain_start`: the topmost hit, or a scroll view inside it) up its ancestors,
     /// the first that can still move that way, as Chromium chains a wheel's scroll. One at its end
