@@ -56,6 +56,8 @@ pub struct Select {
     current: Option<String>,
     placeholder: String,
     name: Option<String>,
+    icon: Option<&'static Icon>,
+    lead: Option<El>,
     open: bool,
     step_closed: bool,
     invalid: bool,
@@ -84,6 +86,8 @@ impl Select {
             current: None,
             placeholder: String::new(),
             name: None,
+            icon: None,
+            lead: None,
             open: false,
             step_closed: false,
             invalid: false,
@@ -160,6 +164,26 @@ impl Select {
     /// chosen option as its value. Without it the placeholder names the select.
     pub fn label(mut self, l: impl Into<String>) -> Self {
         self.name = Some(l.into());
+        self
+    }
+    /// A 14 point icon before the closed trigger's label, in `c.icon_base`, such as what the
+    /// choice is about. The listbox's rows don't show it.
+    ///
+    /// ```
+    /// use rune_kit::{Kit, Select, SelectAppearance};
+    ///
+    /// let k = Kit::neutral(true);
+    /// let _select = Select::new("paper", &["A4", "A3"]).appearance(SelectAppearance::Field).icon(k.glyph.check);
+    /// ```
+    pub fn icon(mut self, i: &'static Icon) -> Self {
+        self.icon = Some(i);
+        self
+    }
+    /// Anything before the closed trigger's label (an icon the app draws itself, a swatch),
+    /// placed before [`Self::icon`] when both are set. Size it; it is hidden from assistive
+    /// technology, which reads the select's name and value.
+    pub fn lead(mut self, e: El) -> Self {
+        self.lead = Some(e);
         self
     }
     pub fn open(mut self, o: bool) -> Self {
@@ -424,6 +448,9 @@ impl Select {
         if let Some(v) = &self.current {
             trigger = trigger.a11y_value(v.clone());
         }
+        let leading = self.lead.take().into_iter()
+            .chain(self.icon.map(|i| icon(i, 14.0).key("icon").color(c.icon_base)))
+            .map(El::a11y_hidden);
         trigger = match self.appearance {
             SelectAppearance::Inline => {
                 let font = TextStyle { line_height: 16.0, ..k.ty.ui_medium };
@@ -438,6 +465,7 @@ impl Select {
                     .py(4.0)
                     .gap(4.0)
                     .radius(k.radius.sm)
+                    .children(leading)
                     .child(text(label).key("value").font(font).color(ink).truncate().a11y_hidden())
                     .child(icon(chevron, sm.chevron).key("chevron").color(c.icon_muted).a11y_hidden());
                 k.overlay_state(t, self.state, hover, !disabled)
@@ -456,6 +484,9 @@ impl Select {
                             .grow(1.0)
                             .shrink()
                             .pl(8.0)
+                            .gap(8.0)
+                            .center_y()
+                            .children(leading)
                             .child(text(label).font(k.ty.ui_compact).color(ink).truncate())
                             .a11y_hidden(),
                     )
