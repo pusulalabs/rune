@@ -211,7 +211,7 @@ gallery shows both, with an icon button explained by `.help`.
 
 Button (10 variants × 5 `ControlSize` sizes × 5 states), IconButton, Switch (compact, standard), Slider (5 `ControlSize` sizes, continuous or stepped, drag/keyboard/Escape cancel), ColorPicker (HSV square, hue strip, hex field, swatches, eyedropper toggle), Checkbox,
 RadioGroup/RadioItem, TextInput, TextArea, TextField (older), Field, Select (inline and field
-triggers, grouped), Dialog, Popover, Menu (compact and standard, checkbox/radio items, submenus,
+triggers, grouped), Dialog (modal or not, with a footer band and a header that drags it), Popover, Menu (compact and standard, checkbox/radio items, submenus,
 context menus via `.at(x, y)`), Tooltip (compact, standard, large), HoverCard, Toast and
 ToastRegion, Card, List, Accordion, Collapsible, Badge, Divider, Keybind, Spinner, Loader,
 Progress, ProgressCircle, SegmentedControl, LineChart, BarChart.
@@ -717,7 +717,7 @@ Known differences, and why:
   elsewhere. Disabled controls use isolated layer opacity (`El::layer_opacity`), matching CSS group
   opacity.
 - **Focus.** Controls support keyboard focus rings, Tab, activation and arrow-key roving.
-  Dialog, Menu and Select trap focus and restore the trigger on close; Popover restores the trigger
+  Dialog (unless `Dialog::modal(false)`), Menu and Select trap focus and restore the trigger on close; Popover restores the trigger
   on close while leaving opening autofocus to the caller.
 - **Motion.** Spinner pulses use fixed seeds in the web's randomized timing ranges; Loader rotates
   every 900 ms. Both use Rune's clock and hold a static pose under reduced motion. Indeterminate
