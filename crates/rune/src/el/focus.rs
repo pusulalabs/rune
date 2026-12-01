@@ -19,6 +19,8 @@ pub(crate) struct FocusSpec {
     pub disabled: bool,
     /// [`crate::El::keyboard_focus_only`]: Tab, modals and assistive tech can focus it, not pointer clicks.
     pub keyboard_only: bool,
+    /// [`crate::El::focus_on_press`]: a click focuses it under [`crate::Cx::keyboard_focus_only`].
+    pub on_press: bool,
     /// [`crate::El::autofocus`].
     pub autofocus: bool,
     pub order: i32,
@@ -90,6 +92,7 @@ impl crate::cold::Empty for FocusSpec {
         opt_out: false,
         disabled: false,
         keyboard_only: false,
+        on_press: false,
         autofocus: false,
         order: 0,
         group: false,
@@ -231,6 +234,14 @@ impl El {
     /// ```
     pub fn keyboard_focus_only(mut self) -> Self {
         self.cold_mut().focus.keyboard_only = true;
+        self
+    }
+    /// Under [`Cx::keyboard_focus_only`](crate::Cx::keyboard_focus_only), a click still focuses
+    /// this element (and a click on its unfocusable content, if it owns its keyboard with
+    /// `El::on_key` or is a focusable scroll region), as a click on a text field does. Without
+    /// that window setting it changes nothing.
+    pub fn focus_on_press(mut self) -> Self {
+        self.cold_mut().focus.on_press = true;
         self
     }
     /// Positive overrides precede document order (0); negative values skip Tab only.
