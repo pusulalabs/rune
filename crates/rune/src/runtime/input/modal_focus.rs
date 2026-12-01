@@ -229,6 +229,10 @@ impl RuntimeCore {
                     let restore = restore.filter(|p| self.node_index(p).is_some_and(|i| self.can_focus(i)));
                     self.kbd.focus_lost_dirty = false;
                     let cb = self.set_focus_notifying(app, restore, ring && self.kbd.focus.keyboard()).1;
+                    // Focus the modal hands back to nothing stays there: the field that had it
+                    // inside the modal is still in the tree while the modal's exit plays, and it
+                    // must not pass focus on to a neighbour once it goes.
+                    if self.kbd.focus.path().is_none() { self.kbd.focus.step(focus_machine::FocusEvent::Dropped); }
                     cb_dirty |= cb || std::mem::take(&mut self.kbd.focus_lost_dirty);
                 }
             }

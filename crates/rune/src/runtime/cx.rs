@@ -38,6 +38,8 @@ pub(crate) struct ViewDefaults {
     pub(crate) focus_into_popovers: bool,
     /// [`Cx::option_tab`].
     pub(crate) option_tab: bool,
+    /// [`Cx::no_focus_rescue`].
+    pub(crate) no_focus_rescue: bool,
     /// [`Cx::force_focus_rings`].
     pub(crate) force_focus_rings: bool,
     /// [`Cx::mark_texts`].
@@ -201,6 +203,7 @@ impl CxCore {
     pub(crate) fn tab_into_view(&mut self) { self.defaults.tab_into_view = true; }
     pub(crate) fn focus_into_popovers(&mut self) { self.defaults.focus_into_popovers = true; }
     pub(crate) fn option_tab(&mut self) { self.defaults.option_tab = true; }
+    pub(crate) fn no_focus_rescue(&mut self) { self.defaults.no_focus_rescue = true; }
     pub(crate) fn titlebar_height(&mut self, points: f32) { self.titlebar.height = Some(points.max(1.0)); }
     pub(crate) fn set_titlebar(&mut self, titlebar: crate::Titlebar) { self.titlebar.titlebar = Some(titlebar); }
     pub(crate) fn accent(&self) -> Color { self.system_accent.accent(self.env.system_dark) }
@@ -369,6 +372,32 @@ impl<S> Cx<S> {
     /// rather than landing on its close button. Set it on every run of the view.
     #[inline(always)]
     pub fn web_focus(&mut self) { self.core.web_focus(); }
+    /// Focus ends when the element holding it leaves the tree or can't hold it any more (a menu
+    /// row whose menu closed, a button whose panel hid, a control disabled while focused), as it
+    /// does in an immediate-mode UI, instead of moving to the nearest control left. Focus a
+    /// closing modal returns to where it was before the modal opened is unaffected. For a
+    /// window whose keyboard belongs to a canvas or document while no control holds it, where a
+    /// rescued Return or Space would press an unrelated button. Set it on every run of the view.
+    ///
+    /// ```
+    /// use rune::{Cx, El, Env, Runtime, col, el};
+    ///
+    /// struct App { panel: bool }
+    /// fn view(s: &App, cx: &mut Cx<App>) -> El {
+    ///     cx.no_focus_rescue();
+    ///     let button = |key: &str| el().key(key).size(80.0, 30.0).role("button").focusable(true);
+    ///     col().children(s.panel.then(|| button("apply"))).child(button("status"))
+    /// }
+    /// let mut rt = Runtime::new(App { panel: true }, view, (120.0, 80.0), Env::new(true, 1.0));
+    /// rt.frame(0.0);
+    /// rt.update(|_, tx| tx.focus("apply", true));
+    /// rt.frame(0.0);
+    /// rt.update(|s, tx| { tx.instant(); s.panel = false; });
+    /// rt.frame(0.0);
+    /// assert!(!rt.has_focus(), "focus ends with the button instead of moving to `status`");
+    /// ```
+    #[inline(always)]
+    pub fn no_focus_rescue(&mut self) { self.core.no_focus_rescue(); }
     /// Unmodified Return activates any focused focusable control with `on_press` (matching
     /// [`El::press_on_return`](crate::El::press_on_return) window-wide, including internal
     /// `rune-kit` buttons such as `Dialog` and `Popover` close buttons), without enabling
