@@ -32,6 +32,10 @@ impl RuntimeCore {
         if self.default_button_key(app, ev, one) { return true; }
         one.physical_key = physical_key;
         if self.playground_nav(app, ev, one) { return true; }
+        // An open surface's Escape (`El::on_escape`) comes before the window's `on_key` wherever
+        // focus is: with nothing focused there is no field or control to pass it on first, and
+        // the window's handler would otherwise end what the app was doing behind an open menu.
+        if app_first && ev.key == crate::Key::Escape && ev.mods == crate::Mods::default() && self.escape_surface(app, one) { return true; }
         if app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) { return true; }
         if self.focused_input().is_some() {
             self.edit.input_click.clear_last();
@@ -736,6 +740,10 @@ impl RuntimeCore {
         self.kbd.take_key_consumed()
     }
 }
+
+#[cfg(test)]
+#[path = "escape_order_tests.rs"]
+mod escape_order_tests;
 
 #[cfg(test)]
 #[path = "key_preview_tests.rs"]

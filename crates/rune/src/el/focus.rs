@@ -718,7 +718,8 @@ impl El {
     /// Escape closes this open surface, wherever focus is, as a web popover's light dismiss:
     /// `f` runs for an unmodified Escape, once per press, that the focused element's own key
     /// handlers (`on_key_preview`, `on_key`, `on_input_key`) passed on, before a focused field's
-    /// blur or a modal's dismissal, unless an input method is composing. The topmost such surface
+    /// blur, a modal's dismissal and the window's `on_key` (with nothing focused too), unless an
+    /// input method is composing or `App::on_key_capture` took it. The topmost such surface
     /// hears it; one behind an open modal doesn't (the modal's Escape comes first), one inside it
     /// does. Focus inside goes back to the trigger ([`El::focus_return`]).
     /// rune-kit's `Popover` gives its content one from its close callback.
