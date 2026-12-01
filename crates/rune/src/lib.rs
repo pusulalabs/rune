@@ -528,6 +528,8 @@ pub use titlebar::Titlebar;
 pub use tok::Family;
 pub use tok::OpticalSize;
 pub use tok::TextStyle;
+pub use tok::default_line_height;
+pub use tok::set_default_line_height;
 pub use tooling::AppSpec;
 pub use tooling::Chrome;
 pub use tooling::RELAUNCH_DROPS;
