@@ -603,11 +603,16 @@ impl RuntimeCore {
         self.scroll.wheel_lock.sync_gesture(gesture);
         // Without phases, a delta wholly on the other axis is another wheel turning (Shift let
         // go, a tilt, a second device), so it picks afresh rather than being dropped.
-        let horizontal = match self.scroll.wheel_lock.keeps_axis(gesture, dx, dy, phased) {
-            Some(h) => h,
+        let (horizontal, dx) = match self.scroll.wheel_lock.keeps_axis(gesture, dx, dy, phased) {
+            Some(h) => (h, dx),
             None => {
                 let scroller = (dx.abs() > dy.abs()).then(|| self.scroll_at_axis_from(x, y, true, start)).flatten();
-                self.scroll.wheel_lock.repick(gesture, scroller)
+                // A plain mouse wheel over a row that takes it (`El::scroll_x_takes_wheel`) moves
+                // the row while it can move that way. Each line step picks afresh, since a delta
+                // with no `dx` ends a horizontal run, so the page takes over at the row's end.
+                let row = (scroller.is_none() && dx == 0.0 && !ev.precise).then(|| self.wheel_row_at(x, y, dy, start)).flatten();
+                let turned = row.map_or(dx, |(_, dx)| dx);
+                (self.scroll.wheel_lock.repick(gesture, scroller.or(row.map(|(id, _)| id))), turned)
             }
         };
         if horizontal {
