@@ -1,5 +1,7 @@
 //! Design tokens: the one place for colour, space, radius, type and motion.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use crate::color::{Color, oklch, oklcha};
 
 pub mod motion {
@@ -64,7 +66,8 @@ pub struct TextStyle {
     pub size: f32,
     pub weight: f32,
     pub family: Family,
-    /// Line height in points; 0 means 1.25 × size.
+    /// Line height in points; 0 means [`default_line_height`] × size (1.25 unless the app set
+    /// another with [`set_default_line_height`]).
     pub line_height: f32,
     /// Letter spacing in points, added to the font's own size-specific tracking (see `features`).
     pub tracking: f32,
@@ -129,8 +132,41 @@ impl TextStyle {
     }
     /// Resolved line height in points.
     pub fn line_px(&self) -> f32 {
-        if self.line_height > 0.0 { self.line_height } else { self.size * 1.25 }
+        if self.line_height > 0.0 { self.line_height } else { self.size * default_line_height() }
     }
+}
+
+/// The bits of [`default_line_height`]'s ratio.
+static DEFAULT_LINE_HEIGHT: AtomicU32 = AtomicU32::new(1.25f32.to_bits());
+
+/// Lays out text whose style sets no line height ([`TextStyle::line_height`] 0) at `ratio`
+/// times its size, in place of 1.25: every text element, text field, caret, selection and
+/// measurement in the process that resolves a line height through [`TextStyle::line_px`].
+/// Styles with their own line height keep it. For an app whose design draws its font at its
+/// own metrics (1.3 for a font whose ascent and descent add up to 1.3 em, say).
+///
+/// Call it once at startup, before the first window opens: text measured before the change
+/// keeps the line height it was measured with in the caches that hold it. A ratio that isn't
+/// finite and positive is ignored.
+///
+/// ```
+/// use rune_core::tok::{TextStyle, default_line_height, set_default_line_height};
+///
+/// set_default_line_height(1.3);
+/// assert_eq!(default_line_height(), 1.3);
+/// assert_eq!(TextStyle::new(10.0, 400.0).line_px(), 13.0);
+/// assert_eq!(TextStyle::new(10.0, 400.0).lh(16.0).line_px(), 16.0, "a style's own stays");
+/// ```
+pub fn set_default_line_height(ratio: f32) {
+    if ratio.is_finite() && ratio > 0.0 {
+        DEFAULT_LINE_HEIGHT.store(ratio.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// The ratio of line height to size for text whose style sets none (1.25 unless
+/// [`set_default_line_height`] set another).
+pub fn default_line_height() -> f32 {
+    f32::from_bits(DEFAULT_LINE_HEIGHT.load(Ordering::Relaxed))
 }
 
 pub mod type_ {

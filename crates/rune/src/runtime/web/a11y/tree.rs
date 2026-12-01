@@ -595,7 +595,7 @@ impl RuntimeCore {
                     item.font = Some(A11yFont {
                         family: family_name(style.family),
                         weight: style.weight,
-                        line_height: round1((if style.line_height > 0.0 { style.line_height } else { style.size * 1.25 }) * zoom),
+                        line_height: round1(style.line_px() * zoom),
                         tracking: style.tracking * zoom,
                         italic: style.italic,
                         align: align_name(spec.align),
