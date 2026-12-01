@@ -268,3 +268,30 @@ fn a_stale_row_mounted_below_the_viewport_still_warns_after_the_viewport_grows()
     let w = &rt.frame.live_only_warnings()[0];
     assert!(w.contains("text of") && w.contains("/rows/r30/cell"), "{w}");
 }
+
+/// A live-only key handler that queues work for `poll` and asks for it: the poll changes what
+/// the view reads, and its commit is the poll's.
+struct Queued {
+    pending: u32,
+    shown: u32,
+}
+
+fn queued_view(s: &Queued, _: &mut Cx<Queued>) -> El {
+    col().w(200.0).child(text(s.shown.to_string()).key("shown").w(200.0).h(20.0))
+}
+
+#[test]
+fn a_poll_a_live_only_handler_asks_for_is_not_blamed_on_it() {
+    let mut rt = Runtime::new(Queued { pending: 0, shown: 0 }, queued_view, (400.0, 400.0), Env::new(true, 1.0));
+    rt.on_key = Some(|s, _, tx| { s.pending += 1; tx.live_only(); tx.request_poll(); true });
+    rt.poll = Some(|s, _, _| { let changed = s.pending > 0; s.shown += std::mem::take(&mut s.pending); changed });
+    rt.frame(0.0);
+    rt.frame(0.5);
+    let checks = rt.frame.live_checks();
+    rt.key(KeyEvent { key: Key::Right, mods: Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.frame.live_checks() > checks, "the key was checked");
+    let shown = rt.tree.nodes.iter().find(|n| n.key.as_deref() == Some("shown")).unwrap();
+    assert_eq!(shown.text.as_ref().unwrap().content, "1", "the poll's change committed in the key's frame");
+    assert!(rt.frame.live_only_warnings().is_empty(), "{:#?}", rt.frame.live_only_warnings());
+}

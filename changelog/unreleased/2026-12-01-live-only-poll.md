@@ -1,0 +1,1 @@
+- Debug builds no longer warn that a `Tx::live_only` handler left the view stale when the handler asked for a poll (`Tx::request_poll`) and that poll returned true: the poll's change commits in the same frame, so the view the check compares is the poll's, not the handler's. Apps that turned the check off with `check_live_only(false)` for this can turn it back on.
