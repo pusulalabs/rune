@@ -160,15 +160,71 @@ fn handle_drag(
 
 type BindFn = Box<dyn FnOnce(El, Binding) -> El>;
 
-/// A slider's hit height, knob diameter and bar height at `size`.
-pub(super) fn metrics(size: ControlSize) -> (f32, f32, f32) {
-    match size {
+/// How a [`Slider`]'s and a [`RangeSlider`](crate::RangeSlider)'s knobs look, which a theme
+/// picks with [`SliderMetrics`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum SliderKnob {
+    /// A raised disc in `c.knob` with a hairline border: the kit's look.
+    #[default]
+    Filled,
+    /// A flat ring `width` points wide in `c.bg_accent` around a disc of the rail's colour
+    /// (`c.layer_03`), which reads as hollow at rest; hover and a press tint the disc with
+    /// `c.hover` and `c.pressed`.
+    Ring { width: f32 },
+}
+
+/// A theme's slider look, for [`Slider`] and [`RangeSlider`](crate::RangeSlider) alike: the
+/// knob and the rail's thickness.
+///
+/// ```
+/// # use rune_kit::{Kit, SliderKnob, SliderMetrics};
+/// let mut k = Kit::neutral(true);
+/// k.metrics.slider = Some(SliderMetrics { knob: SliderKnob::Ring { width: 2.0 }, rail: Some(3.0) });
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SliderMetrics {
+    pub knob: SliderKnob,
+    /// The rail's thickness in points; `None` keeps the one for the slider's [`ControlSize`].
+    pub rail: Option<f32>,
+}
+
+impl SliderMetrics {
+    /// The built-in look: a filled knob on the rail of the slider's [`ControlSize`].
+    pub fn kit(_k: &Kit) -> SliderMetrics {
+        SliderMetrics::default()
+    }
+}
+
+/// A slider's hit height, knob diameter and rail thickness at `size`, with the theme's rail.
+pub(super) fn metrics(k: &Kit, size: ControlSize) -> (f32, f32, f32) {
+    let (hit_h, knob_d, bar_h) = match size {
         ControlSize::Mini => (16.0, 12.0, 3.0),
         ControlSize::Small => (20.0, 14.0, 4.0),
         ControlSize::Regular => (24.0, 18.0, 4.0),
         ControlSize::Large => (28.0, 20.0, 5.0),
         ControlSize::ExtraLarge => (36.0, 24.0, 6.0),
-    }
+    };
+    let rail = k.slider_metrics().rail.filter(|r| r.is_finite()).map_or(bar_h, |r| r.clamp(0.0, hit_h));
+    (hit_h, knob_d, rail)
+}
+
+/// A slider knob `d` points across in the theme's [`SliderKnob`] look, with the focus ring the
+/// slider shows on it.
+pub(super) fn knob(k: &Kit, d: f32, state: State) -> El {
+    let c = &k.c;
+    let enabled = state != State::Disabled;
+    let knob = el().key("knob").size(d, d).radius(d * 0.5);
+    let knob = match k.slider_metrics().knob {
+        SliderKnob::Filled => {
+            let knob = k.surface_state(knob.border(1.0, c.border_base), state, c.knob, c.hover, c.pressed, enabled);
+            k.elevate(knob, &k.elevation.knob)
+        }
+        SliderKnob::Ring { width } => {
+            let width = if width.is_finite() { width.clamp(0.0, d * 0.5) } else { 0.0 };
+            k.surface_state(knob.border(width, c.bg_accent), state, c.layer_03, c.hover, c.pressed, enabled)
+        }
+    };
+    k.focus_ring_state(knob, 2.0, 2.0, state == State::Focus).a11y_hidden()
 }
 
 /// An accessible range slider control following the WAI-ARIA Slider pattern.
@@ -339,7 +395,7 @@ impl Slider {
     pub fn build(self, k: &Kit) -> El {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
-        let (hit_h, knob_d, bar_h) = metrics(self.size);
+        let (hit_h, knob_d, bar_h) = metrics(k, self.size);
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { 180.0 };
         let travel = (w - knob_d).max(0.0);
         let b = Binding { mixed: self.mixed, ..Binding::new(self.value, self.range, self.step, knob_d) };
@@ -362,15 +418,7 @@ impl Slider {
             .radius(bar_h * 0.5)
             .fill(c.bg_accent)
             .a11y_hidden();
-        let knob = el()
-            .key("knob")
-            .size(knob_d, knob_d)
-            .absolute(frac * travel, (hit_h - knob_d) * 0.5)
-            .radius(knob_d * 0.5)
-            .border(1.0, c.border_base);
-        let knob = k.surface_state(knob, self.state, c.knob, c.hover, c.pressed, !disabled);
-        let knob = k.elevate(knob, &k.elevation.knob);
-        let knob = k.focus_ring_state(knob, 2.0, 2.0, self.state == State::Focus).a11y_hidden();
+        let knob = knob(k, knob_d, self.state).absolute(frac * travel, (hit_h - knob_d) * 0.5);
 
         let shown = if b.mixed { f64::NAN } else { f64::from(b.value) };
         let mut control = el()
