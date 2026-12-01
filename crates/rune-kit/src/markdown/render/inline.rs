@@ -256,7 +256,7 @@ impl Renderer {
         // point per item.
         // Greedy wrapping matches browser prose layout and guarantees a streamed reply never
         // re-breaks lines or changes height on the frame streaming ends.
-        let mut e = rich(inl.text.clone(), self.spans(inl, style)).font(style).color(color).exact_lines().wrap_greedy();
+        let mut e = rich(inl.text.clone(), self.spans(inl, style)).font(style).color(color).exact_lines().wrap_greedy().span_radius(self.s.span_radius);
         if self.wrap_anywhere {
             e = e.wrap_anywhere();
         }
