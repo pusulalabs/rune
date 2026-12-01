@@ -192,7 +192,7 @@ impl RuntimeCore {
             let parent_flow = parent.map_or(root_flow, |p| item_flows[p]);
             let node_flow = n.flow;
             let item_dir = (node_flow != parent_flow).then(|| flow_name(node_flow));
-            if self.host.page.is_some() && n.scroll_axes == crate::el::ScrollAxes::X {
+            if self.host.page.is_some() && n.scroll_axes.x_only() {
                 let rect = self.mirror_rect(i, [0.0, 0.0]);
                 let shift = self.scroll.scrolls.get(&n.id).map_or(0.0, |st| st.x.shift());
                 let mut item = A11yItem::new("scroll_x", &n.path, rect);
