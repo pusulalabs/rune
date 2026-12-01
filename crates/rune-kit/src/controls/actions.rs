@@ -412,6 +412,9 @@ pub enum IconButtonVariant {
     Submit,
     Ghost,
     GhostMuted,
+    /// A destructive or closing action: the glyph in `c.danger.fg` on `c.danger.bg`, ringed in
+    /// `c.danger.border`, as a window's red close button.
+    Danger,
 }
 
 /// A square icon-only button: `IconButton::new(&icons::PLUS).build(&kit)`.
@@ -525,6 +528,12 @@ impl IconButton {
                 s.icon = k.c.icon_muted;
                 s
             }
+            IconButtonVariant::Danger => ButtonSkin {
+                fill: k.c.danger.bg,
+                ring: Some((1.0, k.c.danger.border)),
+                icon: k.c.danger.fg,
+                ..skin(k, ButtonVariant::Ghost)
+            },
         };
         if self.state == State::Pressed && self.variant == IconButtonVariant::GhostMuted {
             s.icon = k.c.icon_base;
