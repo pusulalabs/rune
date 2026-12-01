@@ -17,26 +17,32 @@ use super::*;
 const CACHE_BYTES: usize = 4 << 20;
 
 /// A link [`Markdown::text_links`] finds in a run of text: a byte range of the run, the target
-/// [`Markdown::on_link`] hears when it's pressed, and optionally the text drawn in its place.
+/// [`Markdown::on_link`] hears when it's pressed, and optionally the text drawn in its place and
+/// its own look.
 ///
 /// ```
+/// # use rune::{Color, LinkPaint, Span};
 /// # use rune_kit::markdown::TextLink;
+/// # let (accent, soft) = (Color::WHITE, Color::BLACK);
 /// let run = "see @410/8 and @12/3";
-/// let link = TextLink::new(4..10, "parcel:410/8").text("Block 410, parcel 8");
+/// let link = TextLink::new(4..10, "parcel:410/8")
+///     .text("Block 410, parcel 8")
+///     .style(Span::new(0, 0).color(accent).bg(soft, 2.0), LinkPaint::new().underline(accent));
 /// # assert_eq!(&run[4..10], "@410/8");
 /// # let _ = link;
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextLink {
     range: Range<usize>,
     target: String,
     text: Option<String>,
+    look: Option<(Span, LinkPaint)>,
 }
 
 impl TextLink {
     /// Links `range` (UTF-8 bytes of the run) to `target`.
     pub fn new(range: Range<usize>, target: impl Into<String>) -> TextLink {
-        TextLink { range, target: target.into(), text: None }
+        TextLink { range, target: target.into(), text: None, look: None }
     }
 
     /// Draws `text` in place of the run's text in the range. Selecting and copying it copies
@@ -45,7 +51,21 @@ impl TextLink {
         self.text = Some(text.into());
         self
     }
+
+    /// Draws the link with `resting`, the [`Span`] over its text (colour, weight, a `bg` with
+    /// its padding, an underline; its range is ignored), and `hover` over that while the
+    /// pointer is on it: the look [`Markdown::link_style`] gives a destination, for this link,
+    /// ahead of that one. A background follows the text onto each line it wraps to, rounded by
+    /// [`MarkdownStyle::span_radius`]. Links to the same target share the look the function gave
+    /// last.
+    pub fn style(mut self, resting: Span, hover: LinkPaint) -> TextLink {
+        self.look = Some((resting, hover));
+        self
+    }
 }
+
+/// The looks [`TextLink::style`] gave, by target.
+pub(super) type Looks = Rc<std::collections::HashMap<String, (Span, LinkPaint)>>;
 
 type LinkFn = dyn Fn(&str) -> Vec<TextLink>;
 
@@ -66,12 +86,14 @@ struct Linked {
     /// The text replacements of each inline that has any, by the inline's place in [`visit`]'s
     /// order, for moving the block's source map.
     edits: Vec<(usize, Vec<Edit>)>,
+    /// The looks of its links that have one, by target.
+    looks: Vec<(String, (Span, LinkPaint))>,
 }
 
 struct LinkedDoc {
     /// The parse it was linked from, held so its address isn't reused while this is kept.
     from: (Rc<Vec<Block>>, Rc<[BlockMap]>),
-    out: (Rc<Vec<Block>>, Rc<[BlockMap]>, Meta),
+    out: (Rc<Vec<Block>>, Rc<[BlockMap]>, Meta, Looks),
 }
 
 /// A function's id and a block's content digest.
@@ -116,15 +138,15 @@ impl TextLinks {
         TextLinks { f: Rc::new(f), id: hash_of((TypeId::of::<F>(), key)) }
     }
 
-    /// The parse `(blocks, maps, meta)` with the function's links in it.
+    /// The parse `(blocks, maps, meta)` with the function's links in it, and their looks.
     pub(super) fn apply(
         &self,
         blocks: Rc<Vec<Block>>,
         maps: Rc<[BlockMap]>,
         meta: Meta,
-    ) -> (Rc<Vec<Block>>, Rc<[BlockMap]>, Meta) {
+    ) -> (Rc<Vec<Block>>, Rc<[BlockMap]>, Meta, Looks) {
         if meta.len() != blocks.len() {
-            return (blocks, maps, meta);
+            return (blocks, maps, meta, Looks::default());
         }
         let doc_key = (self.id, Rc::as_ptr(&blocks) as usize);
         if let Some(out) = CACHES.with_borrow_mut(|c| {
@@ -137,8 +159,9 @@ impl TextLinks {
         }
         let linked: Vec<Option<Rc<Linked>>> =
             blocks.iter().enumerate().map(|(i, b)| self.block(b, maps.get(i), &meta[i])).collect();
+        let looks: Looks = Rc::new(linked.iter().flatten().flat_map(|l| l.looks.iter().cloned()).collect());
         let out = if linked.iter().all(Option::is_none) {
-            (blocks.clone(), maps.clone(), meta)
+            (blocks.clone(), maps.clone(), meta, looks)
         } else {
             let new_blocks: Vec<Block> = blocks
                 .iter()
@@ -163,7 +186,7 @@ impl TextLinks {
                 .zip(&linked)
                 .map(|(m, l)| l.as_ref().map_or_else(|| m.clone(), |l| l.meta.clone()))
                 .collect();
-            (Rc::new(new_blocks), new_maps, new_meta)
+            (Rc::new(new_blocks), new_maps, new_meta, looks)
         };
         let bytes = 64 * blocks.len() + 2 * out.0.iter().map(text_bytes).sum::<usize>() + 128;
         CACHES.with_borrow_mut(|c| c.docs.insert(doc_key, LinkedDoc { from: (blocks, maps), out: out.clone() }, bytes));
@@ -177,26 +200,28 @@ impl TextLinks {
             return hit;
         }
         let mut block = b.clone();
-        let (mut any, mut edits) = (false, Vec::new());
+        let (mut any, mut edits, mut looks) = (false, Vec::new(), Vec::new());
         visit(&mut block, map, |at, inl| {
-            let e = self.inline(inl, &mut any);
+            let e = self.inline(inl, &mut any, &mut looks);
             if !e.is_empty() {
                 edits.push((at, e));
             }
         });
         let linked = any.then(|| {
             let meta = precompute_block(&block, map);
-            Rc::new(Linked { block, meta, edits })
+            Rc::new(Linked { block, meta, edits, looks })
         });
-        let bytes =
-            linked.as_ref().map_or(0, |l| 2 * text_bytes(&l.block) + l.meta.heap_bytes() + 24 * l.edits.len()) + 128;
+        let bytes = linked
+            .as_ref()
+            .map_or(0, |l| 2 * text_bytes(&l.block) + l.meta.heap_bytes() + 24 * l.edits.len() + 64 * l.looks.len())
+            + 128;
         CACHES.with_borrow_mut(|c| c.blocks.insert(key, linked.clone(), bytes));
         linked
     }
 
-    /// Links what the function finds in `inl`'s runs, setting `any` when it finds something,
-    /// and returns the replaced ranges, in order.
-    fn inline(&self, inl: &mut Inline, any: &mut bool) -> Vec<Edit> {
+    /// Links what the function finds in `inl`'s runs, setting `any` when it finds something and
+    /// adding the looks it gives to `looks`, and returns the replaced ranges, in order.
+    fn inline(&self, inl: &mut Inline, any: &mut bool, looks: &mut Vec<(String, (Span, LinkPaint))>) -> Vec<Edit> {
         let mut found: Vec<(Range<usize>, String, Option<String>)> = Vec::new();
         for run in runs(inl) {
             #[cfg(test)]
@@ -217,6 +242,9 @@ impl TextLinks {
                     continue;
                 }
                 end = r.end;
+                if let Some(look) = l.look {
+                    looks.push((l.target.clone(), look));
+                }
                 found.push((run.start + r.start..run.start + r.end, l.target, l.text));
             }
         }
