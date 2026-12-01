@@ -62,6 +62,36 @@ impl El {
         self.viewport(ScrollSpec::default(), ScrollAxes::X, taffy::Overflow::Scroll, taffy::Overflow::Hidden);
         self
     }
+    /// [`El::scroll_x`] that a plain vertical mouse wheel over it also moves, as a row of cards
+    /// on a page does in some apps: the wheel turning toward the user moves it toward its end
+    /// (right in a left-to-right layout), the other way toward its start. Once it can't move
+    /// that way, the wheel scrolls the vertical viewport around it as usual and keeps doing so
+    /// for the rest of that turn of the wheel. A trackpad, Shift with the wheel, a tilt wheel and
+    /// touch move it as they move any [`El::scroll_x`].
+    ///
+    /// ```
+    /// use rune::{El, Env, Runtime, col, el, row, ScrollSpec};
+    ///
+    /// fn view(_: &(), _: &mut rune::Cx<()>) -> El {
+    ///     let cards = row().children((0..8).map(|i| el().key(format!("card{i}")).size(100.0, 60.0)));
+    ///     col().key("page").h(200.0).scroll(ScrollSpec::default())
+    ///         .child(el().key("recent").w(300.0).scroll_x_takes_wheel().child(cards))
+    ///         .child(el().size(300.0, 600.0))
+    /// }
+    /// let mut rt = Runtime::new((), view, (300.0, 200.0), Env::new(true, 1.0));
+    /// rt.frame(0.0);
+    /// let (card, row) = (rt.find("card0").unwrap(), rt.find("recent").unwrap());
+    /// rt.wheel_xy(150.0, 30.0, 0.0, -40.0);
+    /// rt.frame(0.0);
+    /// assert_eq!(rt.find("card0").unwrap().0, card.0 - 40.0, "the row moves toward its end");
+    /// assert_eq!(rt.find("recent").unwrap(), row, "the page stays");
+    /// ```
+    #[cfg_attr(debug_assertions, track_caller)]
+    #[inline]
+    pub fn scroll_x_takes_wheel(mut self) -> Self {
+        self.viewport(ScrollSpec::default(), ScrollAxes::XTakesWheel, taffy::Overflow::Scroll, taffy::Overflow::Hidden);
+        self
+    }
     /// A viewport that scrolls both ways over its children (a wide timeline, a large
     /// table): [`El::scroll`] and [`El::scroll_x`] together. A trackpad gesture moves it along
     /// the axis it starts on, as AppKit's predominant-axis scrolling does. It keeps the
@@ -708,18 +738,22 @@ pub(crate) struct ScrollEdges {
     pub(crate) drag_auto_scroll: Option<DragAutoScroll>,
 }
 
-/// The axes a scroll viewport moves on: `El::scroll` (vertical), `El::scroll_x`, `El::scroll_xy`.
+/// The axes a scroll viewport moves on: `El::scroll` (vertical), `El::scroll_x`, `El::scroll_xy`,
+/// and `El::scroll_x_takes_wheel` (horizontal, moved by a plain vertical mouse wheel too).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ScrollAxes {
     #[default]
     Y,
     X,
+    XTakesWheel,
     Both,
 }
 
 impl ScrollAxes {
     pub(crate) fn x(self) -> bool { self != ScrollAxes::Y }
-    pub(crate) fn y(self) -> bool { self != ScrollAxes::X }
+    pub(crate) fn y(self) -> bool { matches!(self, ScrollAxes::Y | ScrollAxes::Both) }
+    /// Horizontal only.
+    pub(crate) fn x_only(self) -> bool { matches!(self, ScrollAxes::X | ScrollAxes::XTakesWheel) }
     /// Whether it moves on the horizontal axis (`true`) or the vertical one.
     pub(crate) fn has(self, horizontal: bool) -> bool { if horizontal { self.x() } else { self.y() } }
 }
