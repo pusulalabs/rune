@@ -357,7 +357,7 @@ pub(super) fn text(spec: &TextSpec, d: &mut Decls) {
     d.push(("font-weight", num(s.weight)));
     let line_height_css = match spec.cold.line_height_mode {
         crate::text::LineHeightMode::FontMetrics => "normal".into(),
-        _ => px(if s.line_height > 0.0 { s.line_height } else { s.size * 1.25 }),
+        _ => px(s.line_px()),
     };
     d.push(("line-height", line_height_css));
     if s.tracking != 0.0 { d.push(("letter-spacing", px(s.tracking))); }

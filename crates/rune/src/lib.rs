@@ -677,6 +677,8 @@ pub use titlebar::Titlebar;
 pub use tok::Family;
 pub use tok::OpticalSize;
 pub use tok::TextStyle;
+pub use tok::default_line_height;
+pub use tok::set_default_line_height;
 pub use tooling::{AppSpec, CapturedFrame, Chrome, FnFrameSink, FrameSink};
 pub use tooling::RELAUNCH_DROPS;
 pub use tooling::{extra_args, frame_sink_fn};

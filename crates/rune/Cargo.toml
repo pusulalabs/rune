@@ -376,6 +376,9 @@ name = "alloc"
 name = "heap_trim_custom_alloc"
 
 [[test]]
+name = "default_line_height"
+
+[[test]]
 name = "macos_harness"
 harness = false
 

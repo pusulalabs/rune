@@ -55,9 +55,9 @@ pub(super) struct LookSpec {
     code_font: Option<TextStyle>,
 }
 
-/// A line height of 0 means 1.25 × size in [`TextStyle`]; rows need the number.
+/// A line height of 0 means the default ratio × size in [`TextStyle`]; rows need the number.
 fn resolve_line_height(font: TextStyle) -> TextStyle {
-    let line_height = if font.line_height > 0.0 { font.line_height } else { (font.size * 1.25).ceil() };
+    let line_height = if font.line_height > 0.0 { font.line_height } else { font.line_px().ceil() };
     TextStyle { line_height, ..font }
 }
 
