@@ -1,0 +1,1 @@
+- Added `Select::icon` and `Select::lead`: a 14-point icon, or any element the app sizes, before the closed trigger's label in both appearances, as a menu item has them. The listbox's rows don't show it.
