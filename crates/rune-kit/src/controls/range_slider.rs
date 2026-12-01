@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use rune::{Direction, Drag, El, Phase, TextStyle, Tx, col, el, text};
 
-use super::slider::{Binding, metrics};
+use super::slider::{Binding, knob, metrics};
 use crate::{ControlSize, Kit, State};
 
 /// Which handle of a [`RangeSlider`] a change moved.
@@ -319,7 +319,7 @@ impl RangeSlider {
     pub fn build(mut self, k: &Kit) -> El {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
-        let (hit_h, knob_d, bar_h) = metrics(self.size);
+        let (hit_h, knob_d, bar_h) = metrics(k, self.size);
         let w = if self.width.is_finite() { self.width.max(knob_d) } else { 180.0 };
         let b = Binding::new(self.values[0], self.range.clone(), self.step, knob_d);
         let high = if self.values[1].is_nan() { b.max } else { self.values[1].clamp(b.min, b.max) };
@@ -352,10 +352,7 @@ impl RangeSlider {
                 RangeHandle::Low => "low",
                 RangeHandle::High => "high",
             };
-            let knob = el().key("knob").size(knob_d, knob_d).radius(knob_d * 0.5).border(1.0, c.border_base);
-            let knob = k.surface_state(knob, self.state, c.knob, c.hover, c.pressed, !disabled);
-            let knob = k.elevate(knob, &k.elevation.knob);
-            let knob = k.focus_ring_state(knob, 2.0, 2.0, self.state == State::Focus).a11y_hidden();
+            let knob = knob(k, knob_d, self.state);
             // Each handle is its side of the rail, holding its knob: the low side from the
             // rail's start to the midpoint between the knobs, the high side from there to the
             // rail's end. The knob takes no input of its own, so a press lands on the side under
