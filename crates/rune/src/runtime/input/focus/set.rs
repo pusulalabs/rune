@@ -228,8 +228,9 @@ impl RuntimeCore {
     ///
     /// Without a rescue focus fell to nothing: a screen reader went back to the window and Tab
     /// started over at its top. A modal's own focus is left to the modal machine, which returns
-    /// it where it was.
+    /// it where it was. A window under [`crate::Cx::no_focus_rescue`] has no rescue.
     pub(super) fn focus_fallback(&self, nodes: &[Node]) -> Option<String> {
+        if self.commit.defaults.no_focus_rescue { return None; }
         // A field that Escape blurred and that then closed (a comment box cancelled, gone once
         // its exit ends) counts as focused: the keyboard was on it, and nothing took focus since.
         let gone = self.kbd.focus.path().or_else(|| self.kbd.focus.now_or_blurred().or(self.kbd.focus.tab_start()).filter(|_| self.kbd.focus.keyboard()))?;
