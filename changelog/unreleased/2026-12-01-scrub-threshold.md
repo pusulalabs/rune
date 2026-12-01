@@ -1,0 +1,1 @@
+- `rune_kit::Scrub` counts a drag's travel from where it crossed its threshold, so the number no longer jumps by the threshold as the drag starts, and `Scrub::threshold` sets that distance: 6 points by default (it was a 4-point slop counted from the press), 0 to count every point.

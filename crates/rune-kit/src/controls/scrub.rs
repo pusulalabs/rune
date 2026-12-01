@@ -7,9 +7,10 @@ use std::rc::Rc;
 
 use rune::{Cursor, Drag, El, Phase, TextEdit, Tx, el};
 
-/// How far (points) a press travels before it scrubs rather than clicks: the click slop a press
-/// keeps elsewhere.
-const SLOP: f32 = 4.0;
+/// How far (points) a press travels across the field before it scrubs rather than clicks, unless
+/// [`Scrub::threshold`] says otherwise: egui's `max_click_dist`, so a press that egui's drag value
+/// counted as a click counts as one here.
+const THRESHOLD: f32 = 6.0;
 
 /// State for a [`Scrub`] field: the text it shows and edits, and the number a drag started from.
 #[derive(Clone, Debug, Default)]
@@ -60,7 +61,7 @@ fn lens_fn<F: for<'a> Fn(&'a mut Erased) -> &'a mut ScrubState + 'static>(f: F) 
 }
 
 /// A numeric text field the user can scrub: dragging across it changes the number by `speed`
-/// per point of horizontal travel, while a press that doesn't move past the click slop puts it
+/// per point of horizontal travel, while a press that doesn't move past [`Self::threshold`] puts it
 /// into text editing with its text selected. The pointer shows a resize cursor over it until it
 /// has focus; then it is a plain text field, which Tab also reaches directly.
 ///
@@ -69,7 +70,9 @@ fn lens_fn<F: for<'a> Fn(&'a mut Erased) -> &'a mut ScrubState + 'static>(f: F) 
 /// number between the bounds for assistive technology, given [`Self::range`]), and returns it
 /// in a box to place where the field would go. The app's [`Self::format`] and [`Self::parse`]
 /// read the number from the text and write it back, so units, precision and decimal commas are
-/// the app's. A drag scrubs from the number the text held at the press; its steps write the
+/// the app's. A drag scrubs from the number the text held at the press, counting its travel from
+/// where it crossed the threshold, so the number doesn't jump by the threshold as the drag
+/// starts; its steps write the
 /// formatted number into the text and call [`Self::on_change`] with `done == false`, and the
 /// release calls it once with `done == true`. Escape or a lost pointer puts the starting number
 /// back and reports it as done. Typed text and Enter are the app's to apply, as for any field.
@@ -96,6 +99,7 @@ pub struct Scrub {
     focused: bool,
     text: String,
     speed: f64,
+    threshold: f32,
     range: Option<(f64, f64)>,
     format: FormatFn,
     parse: ParseFn,
@@ -113,6 +117,7 @@ impl Scrub {
             focused: state.edit.focused,
             text: state.edit.text.clone(),
             speed: if speed.is_finite() { speed } else { 1.0 },
+            threshold: THRESHOLD,
             range: None,
             format: Rc::new(|v| format!("{v}")),
             parse: Rc::new(|t| t.trim().parse().ok().filter(|v: &f64| v.is_finite())),
@@ -120,6 +125,14 @@ impl Scrub {
             attach: None,
             on_change: None,
         }
+    }
+
+    /// How far (points) a press travels across the field before it scrubs; a press that ends
+    /// within it is a click that edits the text. The number counts travel from this point on, as
+    /// egui's drag value does. 6 points unless set; 0 scrubs from the first point of travel.
+    pub fn threshold(mut self, points: f32) -> Self {
+        self.threshold = if points.is_finite() { points.max(0.0) } else { THRESHOLD };
+        self
     }
 
     /// Keeps a drag's number within `range`. Typed text is the app's to check.
@@ -188,6 +201,7 @@ impl Scrub {
         let Some(cover) = cover else { return el().child(attach(field, el(), lens, Rc::new(|_, _, _| {})).0) };
         let gesture = Gesture {
             speed: self.speed,
+            threshold: self.threshold,
             range: self.range,
             format: self.format,
             parse: self.parse,
@@ -200,21 +214,21 @@ impl Scrub {
     }
 }
 
-/// One press on the cover: a scrub once it travels past the slop, else a click.
+/// One press on the cover: a scrub once it travels past the threshold, else a click.
 struct Gesture {
     speed: f64,
+    threshold: f32,
     range: Option<(f64, f64)>,
     format: FormatFn,
     parse: ParseFn,
     on_change: Option<ChangeFn>,
 }
 
-/// `Drag::data` once the press has moved past the slop (0 until then).
-const SCRUBBING: f32 = 1.0;
-
 impl Gesture {
+    /// `Drag::data` holds 0 until the press crosses the threshold, then the side it crossed on
+    /// (1 right, -1 left): the travel the number counts is measured from that crossing.
     fn drag(&self, s: &mut Erased, lens: &LensFn, d: &mut Drag, tx: &mut Tx) {
-        let scrubbing = d.data >= SCRUBBING;
+        let scrubbing = d.data != 0.0;
         match d.phase {
             Phase::Down => {
                 d.data = 0.0;
@@ -222,14 +236,17 @@ impl Gesture {
                 st.from = Some((self.parse)(&st.edit.text).unwrap_or(f64::NAN));
             }
             Phase::Move => {
-                if !scrubbing && d.dx.abs() < SLOP {
-                    return;
+                if !scrubbing {
+                    if d.dx.abs() < self.threshold.max(f32::MIN_POSITIVE) {
+                        return;
+                    }
+                    d.data = d.dx.signum();
                 }
-                d.data = SCRUBBING;
                 tx.instant();
+                let travel = self.travel(d);
                 let st = lens(s);
                 if let Some(from) = st.from.filter(|v| v.is_finite())
-                    && let Some(value) = self.show(st, from, d.dx)
+                    && let Some(value) = self.show(st, from, travel)
                 {
                     self.emit(s, value, false, tx);
                 }
@@ -249,13 +266,19 @@ impl Gesture {
                             st.edit.replace_text((self.format)(from));
                             from
                         } else {
-                            self.show(st, from, d.dx).unwrap_or_else(|| (self.parse)(&st.edit.text).unwrap_or(from))
+                            self.show(st, from, self.travel(d))
+                                .unwrap_or_else(|| (self.parse)(&st.edit.text).unwrap_or(from))
                         };
                         self.emit(s, value, true, tx);
                     }
                 }
             }
         }
+    }
+
+    /// The horizontal travel since the drag crossed the threshold.
+    fn travel(&self, d: &Drag) -> f32 {
+        d.dx - d.data * self.threshold
     }
 
     /// Writes the number `dx` points of travel make from `from` into the text, and returns it

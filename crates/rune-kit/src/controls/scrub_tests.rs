@@ -53,13 +53,13 @@ fn a_drag_scrubs_from_the_pressed_number_in_steps_and_ends_once() {
     rt.frame(0.0);
     assert_eq!(rt.cursor(), Cursor::ResizeEw, "a resize cursor over the field");
     rt.pointer_down(x, y);
-    rt.pointer_move(x + 3.0, y);
+    rt.pointer_move(x + 5.0, y);
     rt.frame(0.0);
-    assert!(rt.state.changes.is_empty(), "travel inside the click slop doesn't scrub");
-    rt.pointer_move(x + 10.0, y + 6.0);
+    assert!(rt.state.changes.is_empty(), "travel inside the threshold doesn't scrub");
+    rt.pointer_move(x + 16.0, y + 6.0);
     rt.frame(0.0);
-    assert_eq!(rt.state.height.edit().text, "7,0", "2 + 10 pt × 0.5, written by the app's formatter");
-    rt.pointer_move(x - 1.0, y);
+    assert_eq!(rt.state.height.edit().text, "7,0", "2 + (16 - 6) pt × 0.5, written by the app's formatter");
+    rt.pointer_move(x + 5.0, y);
     rt.frame(0.0);
     rt.pointer_move(x + 40.0, y);
     rt.frame(0.0);
@@ -94,13 +94,61 @@ fn a_click_edits_the_text_and_escape_puts_a_scrub_back() {
     assert!(rt.state.other.focused);
     let (x, y) = rt.find("scrub").unwrap();
     rt.pointer_down(x, y);
-    rt.pointer_move(x + 8.0, y);
+    rt.pointer_move(x + 14.0, y);
     rt.frame(0.0);
     assert_eq!(rt.state.height.edit().text, "8,0");
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     rt.frame(0.0);
     assert_eq!(rt.state.height.edit().text, "4,0");
     assert_eq!(rt.state.changes, [(8.0, false), (4.0, true)]);
+}
+
+#[test]
+fn the_number_counts_from_where_the_drag_crossed_the_threshold() {
+    struct Field {
+        value: ScrubState,
+        threshold: Option<f32>,
+        changes: Vec<f64>,
+    }
+    fn view(s: &Field, _: &mut Cx<Field>) -> El {
+        let field = text_input(s.value.edit(), TextStyle::new(13.0, 400.0)).single_line().w_full().h(24.0);
+        let scrub = Scrub::new(&s.value, 1.0);
+        let scrub = match s.threshold {
+            Some(points) => scrub.threshold(points),
+            None => scrub,
+        };
+        col().padding(20.0).child(
+            scrub
+                .on_edit(|s: &mut Field| &mut s.value)
+                .on_change(|s: &mut Field, v, _| s.changes.push(v))
+                .build(field)
+                .w(120.0),
+        )
+    }
+    let drag = |threshold: Option<f32>, path: &[f32]| {
+        let mut rt = Runtime::new(
+            Field { value: ScrubState::new("50"), threshold, changes: Vec::new() },
+            view,
+            (300.0, 100.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let (x, y) = rt.find("scrub").unwrap();
+        rt.pointer_down(x, y);
+        for dx in path {
+            rt.pointer_move(x + dx, y);
+            rt.frame(0.0);
+        }
+        rt.pointer_up(x + path.last().copied().unwrap_or(0.0), y);
+        rt.frame(0.0);
+        rt.state.changes
+    };
+    assert_eq!(drag(None, &[5.0, 40.0]), [84.0, 84.0], "egui's 6 points pass before the number moves");
+    assert_eq!(drag(None, &[-9.0, -20.0]), [47.0, 36.0, 36.0], "to the left the same");
+    assert_eq!(drag(None, &[9.0, -20.0]), [53.0, 24.0, 24.0], "counted from the side it crossed on");
+    assert_eq!(drag(Some(2.0), &[1.0, 12.0]), [60.0, 60.0], "a smaller threshold");
+    assert_eq!(drag(Some(0.0), &[1.0, 12.0]), [51.0, 62.0, 62.0], "none: every point of travel counts");
+    assert!(drag(Some(10.0), &[8.0]).is_empty(), "a press inside the threshold is a click");
 }
 
 #[test]
