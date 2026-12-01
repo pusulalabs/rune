@@ -8,7 +8,7 @@ impl RuntimeCore {
         use input::KeyOutcome::{Handled, Ignored, Scrolled};
         let physical_key = one.physical_key;
         one.by_keys = true;
-        one.focused = self.focused_key().map(String::into_boxed_str);
+        self.fill_focus(one);
         if matches!(ev.key, crate::Key::Modifier { .. }) { return if !repeat && self.route_modifier(app, ev, one) { Handled } else { Ignored }; }
         if matches!(ev.key, crate::Key::Media(_)) && !self.kbd.media_keys { return Ignored; }
         // Any other key while Ctrl and Shift are down makes them a shortcut, not a direction.
@@ -24,11 +24,8 @@ impl RuntimeCore {
         let composing = self.composing(app);
         if matches!(ev.key, crate::Key::Enter | crate::Key::Escape) && composing { return Handled; }
         // The window's keymap, before anything that has focus (`App::on_key_capture`).
-        if app.has_on_key_capture() && !composing && !app.playground_typing() {
-            one.text_focused = self.focused_input().is_some() && !self.focused_input_read_only() && !self.focused_input_disabled();
-            let took = Tx::took(app.on_key_capture(ev, one), one);
-            one.text_focused = false;
-            if took { return Handled; }
+        if app.has_on_key_capture() && !composing && !app.playground_typing() && Tx::took(app.on_key_capture(ev, one), one) {
+            return Handled;
         }
         let active_layer = self.active_key_layer();
         let layer_scope = active_layer.filter(|&l| self.focus_inside_layer(l));
@@ -576,6 +573,17 @@ impl RuntimeCore {
         }
     }
 
+    /// What [`Tx::text_focused`] reports: a text field that takes typing has focus.
+    pub(in crate::runtime) fn text_focused(&self) -> bool {
+        self.focused_input().is_some() && !self.focused_input_read_only() && !self.focused_input_disabled()
+    }
+
+    /// Fills [`Tx::focused`] and [`Tx::text_focused`] as a key arrives.
+    pub(in crate::runtime) fn fill_focus(&self, tx: &mut Tx) {
+        tx.focused = self.focused_key().map(String::into_boxed_str);
+        tx.text_focused = self.text_focused();
+    }
+
     /// What [`Tx::focused`] reports: the focused link's id, else the focused element's key,
     /// else its path's last segment (a field in a virtual row that scrolled out has no node).
     pub(in crate::runtime) fn focused_key(&self) -> Option<String> {
@@ -803,3 +811,7 @@ mod key_preview_tests;
 #[cfg(test)]
 #[path = "key_scroll_tests.rs"]
 mod key_scroll_tests;
+
+#[cfg(test)]
+#[path = "text_focused_tests.rs"]
+mod text_focused_tests;
