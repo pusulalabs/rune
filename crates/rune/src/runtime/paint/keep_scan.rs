@@ -239,7 +239,8 @@ pub(super) fn own_key(rt: &RuntimeCore, i: usize) -> u64 {
 }
 
 /// What a node's own fields say: paint reads nothing for it that changes without a new epoch
-/// or a scene value.
+/// or a scene value. Pixels can (a new frame in the same handle), but their paint records what
+/// it drew for the image atlas to vouch for (`drew_image`).
 pub(super) fn static_ok(n: &Node) -> bool {
     let node_cold_ok = n.cold.get().is_none_or(|c| {
         c.scroll.is_none()
@@ -254,7 +255,6 @@ pub(super) fn static_ok(n: &Node) -> bool {
         vc.backdrop_blur <= 0.0
             && vc.effect.is_none()
             && vc.shader.is_none()
-            && vc.pixels.is_none()
             && vc.web_image.is_none()
     });
     let text_cold_ok = n.text.as_ref().and_then(|t| t.cold.get()).is_none_or(|tc| {
@@ -274,6 +274,28 @@ pub(super) fn static_ok(n: &Node) -> bool {
         && node_cold_ok
         && vis_cold_ok
         && text_cold_ok
+}
+
+impl RuntimeCore {
+    /// Whether the image atlas still holds every image last paint's `images` range drew, as it
+    /// placed them: each one it does counts as drawn this frame, as placing it would.
+    pub(super) fn hold_images(&mut self, images: [u32; 2]) -> bool {
+        let held = &self.paint.keep.prev_images[images[0] as usize..images[1] as usize];
+        held.iter().all(|h| self.images.hold(h))
+    }
+}
+
+impl PaintKeep {
+    /// Node `i`, an `El::pixels` with an area, drew `held` (a still image as the atlas placed
+    /// it), or nothing it can copy: an animation, or pixels that placed nothing (empty while
+    /// they load, or too large), which can show without the node changing.
+    pub(in crate::runtime) fn drew_image(&mut self, i: usize, held: Option<crate::pixels::Held>) {
+        if !self.recording { return; }
+        match held {
+            Some(held) => self.images.push(held),
+            None => self.recs[i].keep = false,
+        }
+    }
 }
 
 /// What the runtime holds for a node besides it: selection and marks (`ranged`, per node),
