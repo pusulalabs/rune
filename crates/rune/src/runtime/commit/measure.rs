@@ -122,6 +122,7 @@ impl RuntimeCore {
             nodes: &mut self.tree.nodes,
             committing,
             spare_nodes: &mut self.tree.spare_nodes,
+            released_layouts: &mut self.commit.apply_scratch.released_layouts,
             layout: &mut self.commit.layout,
             node_index: &mut self.tree.node_index,
             path_ids: &mut self.tree.path_ids,
@@ -559,7 +560,7 @@ impl Measurement<'_> {
                     n.virtual_mount = quiet;
                 }
             }
-            if self.committing { release_kept_layouts(self.nodes, &mut nodes, &taffy, text, &reused); }
+            if self.committing { release_kept_layouts(self.nodes, &mut nodes, &taffy, text, &reused, self.released_layouts); }
             taffy.finish_flatten();
             let (taffy, nodes, above_fit_styles) = self.solve(text, taffy, root_id, nodes, &reused);
             break ViewMeasured { layout: taffy, nodes, pending, reused, taken: taken_paths, above_fit_styles };
