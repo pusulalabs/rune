@@ -224,8 +224,8 @@ pub(crate) struct Node {
     /// The [`crate::text::TextSystem::text_epoch`] that built `text_layout` (and `tabular_layout`).
     /// Retained layouts from an older epoch are re-shaped on relayout/reuse and repaint in `PaintKeep`.
     pub(super) text_epoch: u64,
-    /// A new one each time it's built from its element; a node a region keeps keeps it
-    /// (`paint_keep`).
+    /// A new one each time it's built from its element, unless it was built exactly as the node
+    /// it replaces (`same_paint`); a node a region keeps keeps it (`paint_keep`).
     pub(super) epoch: u32,
 }
 
