@@ -29,6 +29,10 @@ pub(crate) struct ApplyScratch {
     pub(in crate::runtime) remap: Vec<Option<usize>>,
     /// What `unseen_before_and_after` works in.
     pub(in crate::runtime) unseen: crate::runtime::motion::unseen_presence::UnseenScratch,
+    /// The id of each text layout the last commit's nodes let go of before this commit laid its
+    /// text out (`release_kept_layouts`), by node, so `apply` can tell a text laid out again
+    /// from the same layout (`same_paint`).
+    pub(in crate::runtime) released_layouts: HashMap<NodeId, crate::text::LayoutId>,
 }
 
 impl ApplyScratch {
@@ -55,6 +59,8 @@ impl ApplyScratch {
         shrink_clear(&mut self.old_ids, 64);
         shrink_clear(&mut self.moved_spans, 64);
         shrink_clear(&mut self.remap, 64);
+        self.released_layouts.clear();
+        crate::runtime::rest::shrink_map(&mut self.released_layouts, 64);
         self.unseen.rest();
     }
 }
