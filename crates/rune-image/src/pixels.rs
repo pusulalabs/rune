@@ -629,6 +629,19 @@ impl ImageAtlas {
         now: Option<f64>,
         filter: ImageFilter,
     ) -> Option<(Placed, Option<f64>)> {
+        self.place_at_inner(pixels, drawn, now, filter, |_| {}).map(|(placed, next, _)| (placed, next))
+    }
+
+    /// [`Self::place_at_filtered`], and for a still image what it placed, which
+    /// [`Self::hold`] confirms on a later frame in place of placing it again.
+    #[doc(hidden)]
+    pub fn place_held(
+        &mut self,
+        pixels: &Pixels,
+        drawn: [f32; 2],
+        now: Option<f64>,
+        filter: ImageFilter,
+    ) -> Option<(Placed, Option<f64>, Option<Held>)> {
         self.place_at_inner(pixels, drawn, now, filter, |_| {})
     }
 
@@ -640,7 +653,7 @@ impl ImageAtlas {
         now: Option<f64>,
         on_copy_row: impl FnMut(usize),
     ) -> Option<(Placed, Option<f64>)> {
-        self.place_at_inner(pixels, drawn, now, ImageFilter::Linear, on_copy_row)
+        self.place_at_inner(pixels, drawn, now, ImageFilter::Linear, on_copy_row).map(|(placed, next, _)| (placed, next))
     }
 
     fn place_at_inner(
@@ -650,7 +663,7 @@ impl ImageAtlas {
         now: Option<f64>,
         filter: ImageFilter,
         mut on_copy_row: impl FnMut(usize),
-    ) -> Option<(Placed, Option<f64>)> {
+    ) -> Option<(Placed, Option<f64>, Option<Held>)> {
         #[cfg(test)]
         let lock_start = rune_core::time::now();
         let (frame_w, frame_h, generation, data) = {
@@ -670,6 +683,10 @@ impl ImageAtlas {
         let mut next = None;
         let mut stream_frame: Option<Arc<Vec<crate::Mip>>> = None;
         let premultiplied = matches!(data, FrameData::Mips(_));
+        let still = match &data {
+            FrameData::Mips(decoded) => decoded.motion.is_none(),
+            FrameData::Rgba(_) | FrameData::Empty => true,
+        };
         let bytes: &[u8] = match &data {
             FrameData::Mips(decoded) => {
                 let mips: &[crate::Mip] = match (&decoded.motion, now) {
@@ -779,7 +796,9 @@ impl ImageAtlas {
             let (y0, y1) = (slot.y, slot.y + h);
             page.dirty = Some(page.dirty.map_or((y0, y1), |(a, b)| (a.min(y0), b.max(y1))));
         }
-        Some((Placed { rect: [slot.x, slot.y, w, h], page: slot.page, premultiplied }, next))
+        let placed = Placed { rect: [slot.x, slot.y, w, h], page: slot.page, premultiplied };
+        let held = still.then_some(Held { id: pixels.id, level, generation, max_side: max_side(), placed });
+        Some((placed, next, held))
     }
 
     /// Whether the atlas currently holds a slot for `pixels` at mip `level`.
@@ -1246,6 +1265,10 @@ impl Drop for ImageAtlas {
         }
     }
 }
+
+#[path = "hold.rs"]
+mod hold;
+pub use hold::Held;
 
 #[cfg(test)]
 #[path = "pixels_tests.rs"]
