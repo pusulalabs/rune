@@ -147,7 +147,9 @@ pub(in crate::runtime) fn release_kept_layouts(
     taffy: &LayoutEngine,
     text: &mut TextSystem,
     reused: &[memo_reuse::ReusedSpan],
+    released: &mut HashMap<NodeId, crate::text::LayoutId>,
 ) {
+    released.clear();
     let mut sorted_buf: Vec<(usize, usize)> = Vec::new();
     let ordered = reused.windows(2).all(|w| w[0].old_start <= w[1].old_start);
     if !ordered {
@@ -176,6 +178,9 @@ pub(in crate::runtime) fn release_kept_layouts(
         let (Some(was), Some(now_idx)) = (o.text.as_deref(), taffy.mounted_node_index(o.id.0)) else { continue };
         let laid = o.text_layout.take();
         let Some(next) = nodes.get_mut(now_idx).filter(|n| n.id == o.id) else { continue };
+        if let Some(TextLayout::Single(l)) = &laid && let Some(id) = text.layout_id(l) {
+            released.insert(o.id, id);
+        }
         // A by-paragraph field lays its next text out from this one, keeping the paragraphs
         // they share; measuring reads it there, and laying the text out replaces it.
         if next.text_layout.is_none()

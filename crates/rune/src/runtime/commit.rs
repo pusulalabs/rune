@@ -551,6 +551,8 @@ pub(super) struct Measurement<'a> {
     pub(super) nodes: &'a mut [Node],
     pub(super) committing: bool,
     pub(super) spare_nodes: &'a mut Vec<Node>,
+    /// The ids of the text layouts `nodes` let go of, by node (`release_kept_layouts`).
+    pub(super) released_layouts: &'a mut HashMap<NodeId, crate::text::LayoutId>,
     pub(super) layout: &'a mut LayoutEngine,
     pub(super) node_index: &'a mut NodeIndex,
     pub(super) path_ids: &'a mut HashMap<String, NodeId>,

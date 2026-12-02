@@ -4,6 +4,7 @@ use super::*;
 
 mod exits;
 mod growth;
+mod same_paint;
 
 impl RuntimeCore {
     /// The mutation phase cannot accept an El or an unfinished measurement pass.
@@ -692,6 +693,12 @@ impl RuntimeCore {
         let mut old_nodes = std::mem::take(&mut self.tree.nodes);
         self.tree.nodes_changed();
         exits::carry_live_bindings(&self.tree.node_index, &mut self.scene, &mut nodes, &old_nodes, tx);
+        // Paint keeps nothing across a change of the window's size or scale, which moves most of
+        // the window besides: nodes built at another one than the last commit's aren't compared.
+        if self.commit.reuse.window_size == self.cx_window_size() && self.commit.reuse.scale == self.env.scale {
+            same_paint::keep_unchanged_epochs(&self.tree.node_index, &mut nodes, &old_nodes, &scratch.released_layouts, &self.text);
+        }
+        scratch.released_layouts.clear();
         if !any_gone {
             old_nodes = apply_scratch::clear_old_nodes(old_nodes, &memo_reused, &mut scratch.moved_spans);
         } else {
