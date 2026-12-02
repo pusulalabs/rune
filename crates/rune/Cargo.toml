@@ -363,6 +363,10 @@ name = "scroll_commits"
 required-features = ["frame-profile"]
 
 [[example]]
+name = "commit_scope"
+required-features = ["frame-profile"]
+
+[[example]]
 name = "streaming_commit_bench"
 required-features = ["frame-profile"]
 
