@@ -243,11 +243,11 @@ impl RuntimeCore {
         // is the earliest part of the step.
         let target = self.clock + elapsed;
         if self.wall_start.is_none() && self.timer_step(target).is_some() {
-            // Immediate hover changes were already emitted by the pointer move that scheduled
-            // any hover-delay timer, so deliver them before a later leave deadline fires.
+            // Only input waits for the requested frame: the last commit's reports and the hover changes
+            // already emitted run at the first timer step, before its newer reports or a later leave deadline.
             let mut input = Vec::new();
             for q in std::mem::take(&mut self.frame.queue) {
-                if matches!(q.action, Action::HoverChange(..) | Action::LinkHover(..)) {
+                if !q.input || matches!(q.action, Action::HoverChange(..) | Action::LinkHover(..)) {
                     self.frame.queue.push_queued(q);
                 } else {
                     input.push(q);
