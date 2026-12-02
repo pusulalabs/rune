@@ -1,4 +1,3 @@
-use std::io;
 use std::os::raw::*;
 use std::path::{Path, PathBuf};
 use std::str::Utf8Error;
@@ -23,18 +22,11 @@ pub enum DndDataParseError {
     InvalidUtf8(#[allow(dead_code)] Utf8Error),
     HostnameSpecified(#[allow(dead_code)] String),
     UnexpectedProtocol(#[allow(dead_code)] String),
-    UnresolvablePath(#[allow(dead_code)] io::Error),
 }
 
 impl From<Utf8Error> for DndDataParseError {
     fn from(e: Utf8Error) -> Self {
         DndDataParseError::InvalidUtf8(e)
-    }
-}
-
-impl From<io::Error> for DndDataParseError {
-    fn from(e: io::Error) -> Self {
-        DndDataParseError::UnresolvablePath(e)
     }
 }
 
@@ -143,7 +135,7 @@ impl Dnd {
         self.xconn.get_property(window, atoms[XdndSelection], atoms[TextUriList])
     }
 
-    pub fn parse_data(&self, data: &mut [c_uchar]) -> Result<Vec<PathBuf>, DndDataParseError> {
+    pub fn parse_data(data: &[c_uchar]) -> Result<Vec<PathBuf>, DndDataParseError> {
         if !data.is_empty() {
             let mut path_list = Vec::new();
             let decoded = percent_decode(data).decode_utf8()?.into_owned();
@@ -163,12 +155,81 @@ impl Dnd {
                     return Err(DndDataParseError::UnexpectedProtocol(uri.to_owned()));
                 };
 
-                let path = Path::new(&path_str).canonicalize()?;
-                path_list.push(path);
+                // A path that does not resolve (a broken symlink, a file removed since the drag
+                // began, a path this process cannot reach) is still what the source dropped, so it
+                // is delivered as given, as the other platforms deliver it.
+                let path = Path::new(&path_str);
+                path_list.push(path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
             }
             Ok(path_list)
         } else {
             Err(DndDataParseError::EmptyData)
         }
+    }
+
+    /// The answer `XdndFinished` gives for a drop whose data parsed to `result` (`None` if it never
+    /// arrived): accepted only when the drop delivered paths, so a source does not report a drop
+    /// that nothing received as taken.
+    pub fn finish_state(result: Option<&Result<Vec<PathBuf>, DndDataParseError>>) -> DndState {
+        match result {
+            Some(Ok(paths)) if !paths.is_empty() => DndState::Accepted,
+            Some(Ok(_)) | Some(Err(_)) | None => DndState::Rejected,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{Dnd, DndState};
+
+    #[test]
+    fn a_path_that_does_not_resolve_is_delivered_as_given_beside_the_rest_of_its_list() {
+        let dir = std::env::temp_dir().canonicalize().expect("the temporary directory resolves");
+        let existing = dir.join(format!("winit-dnd-existing-{}", std::process::id()));
+        std::fs::write(&existing, b"").expect("write the existing file");
+        let missing_name = format!("winit dnd missing {}", std::process::id());
+        let missing = dir.join(&missing_name);
+        assert!(!missing.exists());
+
+        // The existing file is offered through `.`, which resolving removes; the missing one is
+        // percent-encoded, as a URI list carries it.
+        let list = format!(
+            "file://{}/./{}\r\nfile://{}/{}\r\n",
+            dir.display(),
+            existing.file_name().unwrap().to_str().unwrap(),
+            dir.display(),
+            missing_name.replace(' ', "%20"),
+        );
+        let parsed = Dnd::parse_data(list.as_bytes());
+        std::fs::remove_file(&existing).expect("remove the existing file");
+
+        assert_eq!(parsed.expect("the list parses"), vec![existing, missing]);
+    }
+
+    #[test]
+    fn a_drop_is_finished_as_accepted_only_when_it_delivered_paths() {
+        let delivered = Ok(vec![PathBuf::from("/dropped")]);
+        assert!(matches!(Dnd::finish_state(Some(&delivered)), DndState::Accepted));
+
+        // Each of these fails or empties the whole list, a file entry beside a foreign one included.
+        for data in [
+            &b""[..],
+            b"\r\n",
+            b"http://example.com/a\r\n",
+            b"file://host.example/a\r\n",
+            b"file:///a\r\nfile://host.example/b\r\n",
+            b"file:///%FF\r\n",
+        ] {
+            let parsed = Dnd::parse_data(data);
+            assert!(
+                matches!(Dnd::finish_state(Some(&parsed)), DndState::Rejected),
+                "{:?} delivers {parsed:?} and must not be finished as accepted",
+                String::from_utf8_lossy(data),
+            );
+        }
+        // The data never arrived, so nothing was delivered.
+        assert!(matches!(Dnd::finish_state(None), DndState::Rejected));
     }
 }
