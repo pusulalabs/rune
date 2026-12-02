@@ -2,9 +2,10 @@
 //!
 //! Each paint records, for every node, what its subtree emitted (its instances and their marks,
 //! its hits, the atlas pages its glyphs sample, its glyph count) and what that depended on: the
-//! node's commit epoch (a node built again from its element gets a new one; a node a region kept
-//! keeps its own), the per-node rows paint reads (`row_dy`, `row_h`, `row_mask`), and the hash of
-//! the state it inherited (`Inh`). The next paint copies a subtree whose nodes are the same ones,
+//! node's commit epoch (a node built again from its element gets a new one unless it was built
+//! exactly as the node it replaces, `same_paint`; a node a region kept keeps its own), the
+//! per-node rows paint reads (`row_dy`, `row_h`, `row_mask`), and the hash of the state it
+//! inherited (`Inh`). The next paint copies a subtree whose nodes are the same ones,
 //! in the same shape, none of whose scene values were presented again since, under the same
 //! inherited state, in a window whose shared paint state (scale, viewport, blending, the glyph
 //! atlas's key, focus) is the same. What paint would read elsewhere, or as time passes, keeps a
@@ -807,3 +808,6 @@ mod tests;
 #[cfg(test)]
 #[path = "keep_modal_tests.rs"]
 mod modal_tests;
+#[cfg(test)]
+#[path = "keep_rebuilt_tests.rs"]
+mod rebuilt_tests;
