@@ -58,6 +58,7 @@ impl RuntimeCore {
         let _warm = crate::frame::stage::StageGuard::enter(crate::frame::stage::FrameStage::TextWarm);
         let before = self.text.layout_keys();
         let (mut nodes, mut spare_nodes, mut layout) = (Vec::new(), Vec::new(), LayoutEngine::new());
+        let mut released_layouts = HashMap::default();
         let (mut node_index, mut path_ids, mut memo) = (NodeIndex::default(), HashMap::default(), crate::memo::MemoCache::default());
         let (mut next_id, mut scrolls, mut virtuals) = (0u64, HashMap::default(), HashMap::default());
         let mut virtual_items = virtual_items::VirtualItemsState::default();
@@ -111,6 +112,7 @@ impl RuntimeCore {
             nodes: &mut nodes,
             committing: false,
             spare_nodes: &mut spare_nodes,
+            released_layouts: &mut released_layouts,
             layout: &mut layout,
             node_index: &mut node_index,
             path_ids: &mut path_ids,
