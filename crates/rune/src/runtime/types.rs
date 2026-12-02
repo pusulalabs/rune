@@ -217,8 +217,8 @@ pub(crate) struct Node {
     pub(super) collapsing: bool,
     /// Placeholder left in `self.nodes` after `try_reuse_memo` moves a node into the new pass.
     pub(super) moved_stub: bool,
-    /// A new one each time it's built from its element; a node a region keeps keeps it
-    /// (`paint_keep`).
+    /// A new one each time it's built from its element, unless it was built exactly as the node
+    /// it replaces (`same_paint`); a node a region keeps keeps it (`paint_keep`).
     pub(super) epoch: u32,
 }
 
