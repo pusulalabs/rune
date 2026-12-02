@@ -256,6 +256,8 @@ use types::{AxisScroll, GlideTo, NodeCold, RowLayout, ScrollState, Stack, WidthH
 pub(crate) use window_requests::HostState;
 
 #[cfg(test)]
+mod headless_timer_split_tests;
+#[cfg(test)]
 mod hidden_wake_tests;
 #[cfg(test)]
 mod observer_reports_tests;
