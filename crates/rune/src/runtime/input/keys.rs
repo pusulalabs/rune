@@ -826,6 +826,10 @@ impl RuntimeCore {
 mod key_layer_tests;
 
 #[cfg(test)]
+#[path = "escape_order_tests.rs"]
+mod escape_order_tests;
+
+#[cfg(test)]
 #[path = "key_preview_tests.rs"]
 mod key_preview_tests;
 
