@@ -156,9 +156,9 @@ pub(super) fn fill_fits(rt: &mut RuntimeCore) {
 pub(super) fn own_and_dynamic(rt: &RuntimeCore, ctx: &ScanCtx, i: usize) -> (u64, bool) {
     let mut h = rune_motion::Fx::default();
     bits(&mut h, &[rt.paint.row_dy[i], rt.paint.row_h[i], rt.paint.row_mask[i]]);
-    let dissolve = ctx.has_dissolve && rt.paint.dissolve_scratch.get(i).copied().unwrap_or(false);
+    let (dissolve, additive) = if ctx.has_dissolve { dissolve_bits(rt, i) } else { (false, false) };
     let modal = !ctx.has_modal || rt.modal_member(i);
-    h.write_u8((dissolve as u8) | ((modal as u8) << 1));
+    h.write_u8((dissolve as u8) | ((modal as u8) << 1) | ((additive as u8) << 2));
     let own = h.finish();
     let k = &rt.paint.keep;
     let fit = k.fits[i] && dynamic_ok_with(rt, ctx, i, &k.ranged);
@@ -224,14 +224,23 @@ pub(super) fn unmark_after(k: &mut PaintKeep, owner: usize, start: usize) {
     assert!(k.recs[hi..].iter().all(|r| r.inst.iter().all(|&v| v as usize <= start)), "paint keep: a record past {hi} follows layer {owner}'s marker");
 }
 
-/// The per-node rows and modal membership paint reads besides the node.
+/// The per-node rows, dissolve and modal membership paint reads besides the node.
 pub(super) fn own_key(rt: &RuntimeCore, i: usize) -> u64 {
     let mut h = rune_motion::Fx::default();
     bits(&mut h, &[rt.paint.row_dy[i], rt.paint.row_h[i], rt.paint.row_mask[i]]);
-    let dissolve = rt.tree.has_dissolve && rt.paint.dissolve_scratch.get(i).copied().unwrap_or(false);
+    let (dissolve, additive) = if rt.tree.has_dissolve { dissolve_bits(rt, i) } else { (false, false) };
     let modal = rt.active_modal().is_none() || rt.modal_member(i);
-    h.write_u8((dissolve as u8) | ((modal as u8) << 1));
+    h.write_u8((dissolve as u8) | ((modal as u8) << 1) | ((additive as u8) << 2));
     h.finish()
+}
+
+/// Whether node `i` dissolves its children, and whether its parent dissolves it: a child of a
+/// dissolving parent paints in a layer of its own that blends additively, which its own fields
+/// and the state it inherits don't show.
+fn dissolve_bits(rt: &RuntimeCore, i: usize) -> (bool, bool) {
+    let scratch = &rt.paint.dissolve_scratch;
+    let at = |j: usize| scratch.get(j).copied().unwrap_or(false);
+    (at(i), rt.tree.nodes[i].parent.is_some_and(at))
 }
 
 /// What a node's own fields say: paint reads nothing for it that changes without a new epoch

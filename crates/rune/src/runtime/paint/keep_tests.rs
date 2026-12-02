@@ -710,3 +710,24 @@ fn paint_order_scratch_unresolved_anchor_and_scroll_paths_reuse_and_rest_cleanly
     assert!(rt.paint.order_base_rank.capacity() <= 32);
     assert!(rt.paint.order_above.capacity() <= 16);
 }
+
+/// A child's layer blends additively under a parent that dissolves (`El::dissolve`), so a child
+/// kept as it was (here by a `memo`) paints again when its parent starts or stops dissolving.
+#[test]
+fn a_kept_child_paints_again_when_its_parent_starts_dissolving() {
+    fn view(dissolving: &bool, _: &mut Cx<bool>) -> El {
+        let child = crate::memo("child", (), || el().key("child").size(32.0, 32.0).opacity(0.5).fill(Color::WHITE));
+        let root = el().key("root").size(64.0, 32.0).child(child);
+        if *dissolving { root.dissolve() } else { root }
+    }
+    let mut rt = Runtime::new(false, view, (64.0, 32.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for dissolving in [true, false, true] {
+        rt.state = dissolving;
+        rt.invalidate();
+        rt.frame(0.0);
+        let child = rt.core().tree.nodes.iter().position(|n| n.key.as_deref() == Some("child")).expect("the child shows");
+        assert!(!rt.core().paint.keep.clean[child], "dissolving {dissolving}: the child paints again");
+        assert_eq!(rt.core().paint.keep.check_mismatches, 0, "dissolving {dissolving}");
+    }
+}
