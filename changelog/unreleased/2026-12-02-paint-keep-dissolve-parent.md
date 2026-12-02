@@ -1,0 +1,1 @@
+- **A child kept from the last paint paints again when its parent starts or stops dissolving (`El::dissolve`).** Under a dissolving parent a child paints in a layer of its own that blends additively, but the key paint keep compares held only the node's own dissolve, so a child kept as it was (by a `memo`) copied the layer it drew before its parent changed.
