@@ -1,0 +1,12 @@
+# nextest tool config for scripts/haritacad-test.sh. A tool config keeps this
+# profile out of the repository's own nextest configuration.
+
+[profile.haritacad]
+# A test still running after three 60 s periods is killed and reported as
+# TIMEOUT, so one hang cannot stall the run.
+slow-timeout = { period = "60s", terminate-after = 3 }
+fail-fast = false
+failure-output = "final"
+success-output = "never"
+status-level = "fail"
+final-status-level = "fail"
