@@ -414,6 +414,10 @@ mod type_select_tests;
 mod tests;
 
 #[cfg(test)]
+#[path = "../focus_press_tests.rs"]
+mod press_tests;
+
+#[cfg(test)]
 #[path = "../focus_key_tests.rs"]
 mod key_tests;
 
