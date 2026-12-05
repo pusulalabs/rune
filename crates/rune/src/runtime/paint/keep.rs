@@ -844,3 +844,6 @@ mod pixels_tests;
 #[cfg(test)]
 #[path = "keep_rebuilt_tests.rs"]
 mod rebuilt_tests;
+#[cfg(test)]
+#[path = "keep_rebuilt_toolbar_tests.rs"]
+mod rebuilt_toolbar_tests;
