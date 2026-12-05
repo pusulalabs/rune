@@ -10,6 +10,7 @@ mod click_key;
 mod context_menu_key;
 mod disabled_builder_order;
 mod disabled_cursor;
+mod disabled_cursor_controls;
 mod double_decorations;
 mod draw_on;
 mod edit;
