@@ -507,3 +507,7 @@ mod tests;
 #[cfg(test)]
 #[path = "dialog_footer_resize_tests.rs"]
 mod footer_resize_tests;
+
+#[cfg(test)]
+#[path = "dialog_frame_tests.rs"]
+mod frame_tests;
