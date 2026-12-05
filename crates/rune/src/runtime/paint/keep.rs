@@ -842,3 +842,6 @@ mod rebuilt_tests;
 #[cfg(test)]
 #[path = "keep_rebuilt_toolbar_tests.rs"]
 mod rebuilt_toolbar_tests;
+#[cfg(test)]
+#[path = "keep_image_tests.rs"]
+mod image_tests;
