@@ -654,3 +654,7 @@ impl RangeSlider {
 #[cfg(test)]
 #[path = "range_slider_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "range_slider_handles_tests.rs"]
+mod handles_tests;
