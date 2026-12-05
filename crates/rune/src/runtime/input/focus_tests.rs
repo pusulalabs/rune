@@ -4,6 +4,9 @@ use crate::{col, el, row, Mods};
 #[path = "focus_routing_tests.rs"]
 mod routing;
 
+#[path = "focus_rescue_tests.rs"]
+mod rescue;
+
 #[derive(Default)]
 struct State { open: bool, nested: bool, picks: usize, selected: usize, secondary_picks: usize }
 fn button(key: &str) -> El { el().key(key).size(30.0, 30.0).focusable(true).role("button") }
