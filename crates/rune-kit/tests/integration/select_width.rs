@@ -251,3 +251,57 @@ fn select_listbox_keeps_160_min_width_regardless_of_min_w_and_shrink_order() {
     assert_eq!(rt.presented("min_then_shrink").unwrap().0[2], 160.0);
     assert_eq!(rt.presented("shrink_then_min").unwrap().0[2], 160.0);
 }
+
+#[test]
+fn a_closed_trigger_shows_its_lead_and_icon_before_the_label() {
+    #[derive(Clone, Copy)]
+    struct Lead {
+        appearance: SelectAppearance,
+        lead: bool,
+        icon: bool,
+    }
+    fn view(s: &Lead, _: &mut Cx<Lead>) -> El {
+        let k = Kit::neutral(true);
+        let mut select = Select::new("choice", &["A4", "A3"]).appearance(s.appearance).current(Some("A4")).width(200.0);
+        if s.lead {
+            select = select.leading(rune::el().key("lead").size(10.0, 10.0));
+        }
+        if s.icon {
+            select = select.icon(k.glyph.check);
+        }
+        col().padding(20.0).items_start().child(select.trigger(&k))
+    }
+    let at = |s: Lead| {
+        let mut rt = Runtime::new(s, view, (400.0, 100.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let rects = |key: &str| {
+            rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).collect::<Vec<_>>()
+        };
+        let label = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.text.as_deref() == Some("A4"))
+            .expect("the chosen option's label")
+            .rect;
+        (rects("lead"), rects("icon"), label, rect_of(&rt, "choice-trigger"))
+    };
+    fn rect_of(rt: &Runtime<Lead>, key: &str) -> [f32; 4] {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}")).rect
+    }
+    for appearance in [SelectAppearance::Field, SelectAppearance::Inline] {
+        let (lead, icon, bare, _) = at(Lead { appearance, lead: false, icon: false });
+        assert!(lead.is_empty() && icon.is_empty(), "nothing before the label unless asked");
+        let (lead, icon, label, trigger) = at(Lead { appearance, lead: true, icon: true });
+        let (lead, icon) = (lead[0], icon[0]);
+        assert_eq!((icon[2], icon[3]), (14.0, 14.0), "a 14 point icon");
+        assert!(lead[0] < icon[0] && icon[0] + icon[2] < label[0], "lead, icon, label in order");
+        assert!(label[0] > bare[0] + 24.0, "the label moves over for both");
+        for r in [lead, icon] {
+            let middle = r[1] + r[3] * 0.5;
+            let trigger_middle = trigger[1] + trigger[3] * 0.5;
+            assert!((middle - trigger_middle).abs() < 0.5, "centred in the trigger: {r:?} in {trigger:?}");
+        }
+        let (_, icon, label, _) = at(Lead { appearance, lead: false, icon: true });
+        assert!(icon.len() == 1 && icon[0][0] + icon[0][2] < label[0], "an icon alone");
+    }
+}
