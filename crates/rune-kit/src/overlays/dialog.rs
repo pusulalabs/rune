@@ -603,3 +603,7 @@ mod focus_tests;
 #[cfg(test)]
 #[path = "dialog_cursor_tests.rs"]
 mod cursor_tests;
+
+#[cfg(test)]
+#[path = "dialog_frame_tests.rs"]
+mod frame_tests;
