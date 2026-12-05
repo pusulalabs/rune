@@ -334,3 +334,7 @@ impl TextEdit {
 #[cfg(test)]
 #[path = "amend_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "amend_shaping_tests.rs"]
+mod shaping_tests;
