@@ -836,3 +836,7 @@ mod key_preview_tests;
 #[cfg(test)]
 #[path = "key_scroll_tests.rs"]
 mod key_scroll_tests;
+
+#[cfg(test)]
+#[path = "text_focused_tests.rs"]
+mod text_focused_tests;
