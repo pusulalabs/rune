@@ -835,3 +835,7 @@ mod wheel_tests;
 #[cfg(test)]
 #[path = "host_events_ime_tests.rs"]
 mod ime_tests;
+
+#[cfg(test)]
+#[path = "host_events_control_click_tests.rs"]
+mod control_click_tests;
