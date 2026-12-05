@@ -3,6 +3,7 @@ use crate::PointerPress;
 use crate::el::{col, el};
 
 mod amend_text;
+mod amend_text_shaping;
 mod app_ime;
 mod child_exit_motion;
 mod click_key;
