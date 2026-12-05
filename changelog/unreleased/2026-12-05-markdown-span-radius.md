@@ -1,0 +1,1 @@
+- Added `MarkdownStyle::span_radius`: the corner radius of the backgrounds behind runs of Markdown text (inline code's chip and a link's background from `Markdown::link_style`) in paragraphs, headings and table cells, 4 points by default as other text.

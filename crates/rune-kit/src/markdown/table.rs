@@ -558,7 +558,8 @@ impl Renderer<'_> {
                 a => a,
             };
             let (spans, span_styles) = self.spans_resolved(&resolved, font);
-            let mut cell_text = rich(inl.text.clone(), spans).font(font).color(color).align(align).wrap_greedy();
+            let mut cell_text =
+                rich(inl.text.clone(), spans).font(font).color(color).align(align).wrap_greedy().span_radius(self.s.span_radius);
             if !span_styles.is_empty() {
                 cell_text = cell_text.span_styles(span_styles);
             }
