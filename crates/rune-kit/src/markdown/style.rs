@@ -47,6 +47,8 @@ pub struct MarkdownStyle {
     pub(super) inline_code_pad: f32,
     pub(super) code_block_pad: [f32; 2],
     pub(super) code_block_radius: f32,
+    /// Corner radius of the backgrounds behind runs of text (inline code, filled links).
+    pub(super) span_radius: f32,
     pub(super) list_indent: f32,
     pub(super) list_gap: f32,
     pub(super) strong_weight: f32,
@@ -212,6 +214,7 @@ impl MarkdownStyle {
             inline_code_pad: 3.5,
             code_block_pad: [12.0, 12.0],
             code_block_radius: 6.0,
+            span_radius: rune::text::SPAN_RADIUS,
             list_indent: 32.0,
             list_gap: 4.0,
             strong_weight: 670.0,

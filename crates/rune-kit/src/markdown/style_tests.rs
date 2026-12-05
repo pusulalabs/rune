@@ -969,3 +969,29 @@ fn fenced_code_blocks_render_plain_monospace_without_builtin_syntax() {
         ]
     );
 }
+
+#[test]
+fn span_radius_defaults_to_the_text_default_sanitizes_and_changes_the_style_hash() {
+    let base = MarkdownStyle::neutral(false);
+    assert_eq!(base.span_radius, rune::text::SPAN_RADIUS, "rounded as other text by default");
+    assert_eq!(base.clone().span_radius(2.0).span_radius, 2.0);
+    assert_eq!(base.clone().span_radius(-1.0).span_radius, 0.0, "a negative radius is square");
+    assert_eq!(base.clone().span_radius(f32::NAN).span_radius, 0.0, "a non-finite radius is square");
+    assert_ne!(hash_of(&base), hash_of(base.clone().span_radius(0.0)), "the outer cache sees it");
+
+    let mut rt = Runtime::new(
+        4.0f32,
+        |rad: &f32, _: &mut Cx<f32>| {
+            let st = MarkdownStyle::neutral(false).span_radius(*rad);
+            col().w(400.0).child(Markdown::new("Some `code` in a line.").render(&st).key("md"))
+        },
+        (400.0, 200.0),
+        Env::new(false, 1.0),
+    );
+    RENDERS.with(|n| n.set(0));
+    rt.frame(0.0);
+    let before = RENDERS.with(Cell::get);
+    rt.update(|rad, _| *rad = 0.0);
+    rt.frame(1.0 / 60.0);
+    assert!(RENDERS.with(Cell::get) > before, "a new radius renders again");
+}
