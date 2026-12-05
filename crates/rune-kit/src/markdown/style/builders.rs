@@ -60,6 +60,18 @@ impl MarkdownStyle {
         self.code_block_radius = crate::markdown::table::pts(radius);
         self
     }
+    /// Corner radius in points of the backgrounds behind runs of text: inline code's chip, and a
+    /// link's background from [`Markdown::link_style`](crate::Markdown::link_style) (4 by
+    /// default, as other text; 0 for square corners).
+    ///
+    /// ```no_run
+    /// # use rune_kit::MarkdownStyle;
+    /// let _s = MarkdownStyle::neutral(false).span_radius(2.0);
+    /// ```
+    pub fn span_radius(mut self, radius: f32) -> Self {
+        self.span_radius = crate::markdown::table::pts(radius);
+        self
+    }
     /// The column a list's markers sit centred in (32 by default), and the gap between its
     /// items (4).
     pub fn list(mut self, indent: f32, gap: f32) -> Self {

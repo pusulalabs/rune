@@ -337,7 +337,7 @@ impl Renderer<'_> {
         // Greedy wrapping matches browser prose layout and guarantees a streamed reply never
         // re-breaks lines or changes height on the frame streaming ends.
         let (spans, span_styles) = self.spans_resolved(&resolved, style);
-        let mut e = rich(inl.text.clone(), spans).font(style).color(color).exact_lines();
+        let mut e = rich(inl.text.clone(), spans).font(style).color(color).exact_lines().span_radius(self.s.span_radius);
         if !span_styles.is_empty() {
             e = e.span_styles(span_styles);
         }
